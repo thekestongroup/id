@@ -15,7 +15,7 @@ import { loadMe } from '../lib/session'
 const open = defineModel<boolean>('open', { default: false })
 const { notify } = useNotifications()
 
-const steps = ['Add Keston ID to your app', 'Enter the code', 'Save your backup codes']
+const steps = ['Add Keston ID to your authenticator', 'Enter the code', 'Save your backup codes']
 const step = ref(0)
 const setup = ref<{ secret: string; otpauthUrl: string; qrCode: string }>()
 const setupError = ref<string>()
