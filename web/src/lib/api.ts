@@ -234,6 +234,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => ({}))
+  // The sign-in request from the app expired (the page was left open too
+  // long). Go back to the app, which starts a new sign-in, rather than
+  // showing a dead end. The address is the app's own, from Keston ID.
+  if (res.status === 410 && data.error === 'flow_expired' && typeof data.restart === 'string' && /^https?:\/\//.test(data.restart)) {
+    window.location.replace(data.restart)
+    return new Promise<T>(() => {})
+  }
   if (!res.ok) {
     throw new ApiError(res.status, data.error ?? 'error', data.message ?? 'Something went wrong. Try again.', data.field, data)
   }

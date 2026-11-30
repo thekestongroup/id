@@ -164,6 +164,15 @@ func (s *Store) AuthRequestByID(ctx context.Context, id string) (*AuthRequest, e
 		WHERE id = $1 AND expires_at > now()`, id))
 }
 
+// ExpiredAuthRequestApp is which app an auth request came from and where it
+// was to return, even once it has expired (they're kept for a day after), so
+// an expired sign-in can send people back to the app to start again.
+func (s *Store) ExpiredAuthRequestApp(ctx context.Context, id string) (clientID, redirectURI string, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT client_id, redirect_uri FROM auth_requests WHERE id = $1`, id).
+		Scan(&clientID, &redirectURI)
+	return clientID, redirectURI, err
+}
+
 func (s *Store) AuthRequestByCode(ctx context.Context, code string) (*AuthRequest, error) {
 	return scanAuthRequest(s.DB.QueryRow(ctx, `SELECT `+authRequestColumns+` FROM auth_requests
 		WHERE code_hash = $1 AND expires_at > now()`, secret.Hash(code)))

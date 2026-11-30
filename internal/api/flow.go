@@ -83,7 +83,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 
 	ar, err := a.store.AuthRequestByID(ctx, authRequestID)
 	if err != nil {
-		return nil, http.StatusGone, "This sign-in link has expired. Go back to the app and try again."
+		return nil, http.StatusGone, expiredMessage
 	}
 	client, err := a.store.ClientByID(ctx, ar.ClientID)
 	if err != nil || client.RetiredAt != nil {
@@ -210,6 +210,49 @@ func withoutOpenID(s []string) []string {
 
 // callbackURL hands the finished request back to zitadel/oidc, which sends
 // the code to the app.
+const expiredMessage = "This sign-in link has expired. Go back to the app and try again."
+
+// writeExpired answers a sign-in whose request from the app has expired
+// (someone left the page open too long). With "restart", the app's address:
+// the web UI goes there, and the app, finding nobody signed in, starts a new
+// sign-in. Without it (the app is unknown or gone, or isn't a web address),
+// the page says to go back to the app.
+func (a *API) writeExpired(w http.ResponseWriter, r *http.Request, authRequestID string) {
+	body := map[string]any{"error": "flow_expired", "message": expiredMessage}
+	if restart := a.restartURL(r.Context(), authRequestID); restart != "" {
+		body["restart"] = restart
+	}
+	writeJSON(w, http.StatusGone, body)
+}
+
+// restartURL is the home page of the app an auth request came from: the
+// origin of its redirect URI, which the app registered, so it can't be used
+// to send people anywhere else. Empty if the app is unknown or retired, the
+// redirect URI isn't on the app's registered list any more, or it isn't
+// https (http only for localhost, in development).
+func (a *API) restartURL(ctx context.Context, authRequestID string) string {
+	if authRequestID == "" {
+		return ""
+	}
+	clientID, redirectURI, err := a.store.ExpiredAuthRequestApp(ctx, authRequestID)
+	if err != nil {
+		return ""
+	}
+	client, err := a.store.ClientByID(ctx, clientID)
+	if err != nil || client.RetiredAt != nil || !slices.Contains(client.RedirectURIs, redirectURI) {
+		return ""
+	}
+	u, err := url.Parse(redirectURI)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
+	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + "/"
+}
+
 func (a *API) callbackURL(id string) string {
 	return a.cfg.Issuer + "/authorize/callback?id=" + url.QueryEscape(id)
 }
@@ -223,6 +266,10 @@ func (a *API) respondNext(w http.ResponseWriter, r *http.Request, cur *current, 
 	res, status, msg := a.next(r, cur, authRequestID)
 	if res == nil {
 		if status == http.StatusForbidden && cur != nil && a.writeAppRefused(w, r, cur, authRequestID, msg) {
+			return
+		}
+		if msg == expiredMessage {
+			a.writeExpired(w, r, authRequestID)
 			return
 		}
 		writeError(w, status, "flow_error", msg)
@@ -427,7 +474,7 @@ func (a *API) consent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	ar, err := a.store.AuthRequestByID(ctx, body.AuthRequestID)
 	if err != nil || ar.Done {
-		writeError(w, http.StatusGone, "flow_error", "This sign-in link has expired. Go back to the app and try again.")
+		a.writeExpired(w, r, body.AuthRequestID)
 		return
 	}
 	client, err := a.store.ClientByID(ctx, ar.ClientID)

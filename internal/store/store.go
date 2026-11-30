@@ -342,7 +342,9 @@ func (s *Store) DeleteOtherSessions(ctx context.Context, userID, keepID string) 
 func (s *Store) Cleanup(ctx context.Context) error {
 	for _, q := range []string{
 		`DELETE FROM sessions WHERE expires_at < now()`,
-		`DELETE FROM auth_requests WHERE expires_at < now()`,
+		// Kept a day after expiring, so an expired sign-in can still send
+		// people back to the app it came from (ExpiredAuthRequestApp).
+		`DELETE FROM auth_requests WHERE expires_at < now() - interval '1 day'`,
 		`DELETE FROM access_tokens WHERE expires_at < now()`,
 		`DELETE FROM refresh_tokens WHERE expires_at < now()`,
 		`DELETE FROM access_passes WHERE expires_at < now() - interval '7 days'`,
