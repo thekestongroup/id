@@ -92,7 +92,7 @@ onBeforeUnmount(() => autofill?.abort())
             <AppName v-if="client" :client="client" />
             <h1 v-else tabindex="-1" class="text-xl font-bold outline-none">Sign in</h1>
             <p class="text-base">Sign in with your Keston account</p>
-            <p v-if="client" class="text-sm text-black/65">An app by {{ client.publisher }}</p>
+            <p v-if="client" class="text-sm text-ink/65">An app by {{ client.publisher }}</p>
           </div>
 
           <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
@@ -109,10 +109,10 @@ onBeforeUnmount(() => autofill?.abort())
             >
               <template #leading><Lock /></template>
               <template #label-trailing>
-                <Link :as="RouterLink" to="/forgot-password" class="text-black/65">Forgot password?</Link>
+                <Link :as="RouterLink" to="/forgot-password" class="text-ink/65">Forgot password?</Link>
               </template>
             </InputPassword>
-            <p v-if="errors.form" class="text-sm text-red" role="alert">{{ errors.form }}</p>
+            <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
             <Button type="submit" variant="primary" :status="status" loading-text="Signing in" success-text="Signed in">
               Sign in
             </Button>
@@ -135,7 +135,7 @@ onBeforeUnmount(() => autofill?.abort())
           </p>
         </div>
         <template #footer>
-          <p class="text-center text-xs text-black/65">
+          <p class="text-center text-xs text-ink/65">
             By signing in, you agree to our <Link href="#" new-tab>terms</Link>
             and <Link href="#" new-tab>privacy policy</Link>.
           </p>

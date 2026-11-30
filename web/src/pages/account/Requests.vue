@@ -57,10 +57,10 @@ async function withdraw(r: AppRequest) {
           <Avatar :user="{ name: app.name }" size="md" decorative />
           <div class="flex min-w-0 flex-1 flex-col">
             <h3 class="text-base font-bold">{{ app.name }}</h3>
-            <span class="text-sm text-black/65">{{ t('appRequests.by', { publisher: app.publisher }) }}</span>
+            <span class="text-sm text-ink/65">{{ t('appRequests.by', { publisher: app.publisher }) }}</span>
           </div>
         </div>
-        <p v-if="pendingFor(app.id)" class="text-sm text-black/65">{{ t('appRequests.pendingHint') }}</p>
+        <p v-if="pendingFor(app.id)" class="text-sm text-ink/65">{{ t('appRequests.pendingHint') }}</p>
         <RequestAccessForm
           v-else-if="asking === app.id"
           :client-id="app.id"
@@ -86,9 +86,9 @@ async function withdraw(r: AppRequest) {
           <h3 class="text-base font-bold">{{ r.appName }}</h3>
           <Badge size="sm" :color="color(r.status)">{{ t(`appRequests.status.${r.status}`) }}</Badge>
         </div>
-        <span class="text-sm text-black/65">{{ t('appRequests.asked', { date: formatDate(r.createdAt) }) }}</span>
+        <span class="text-sm text-ink/65">{{ t('appRequests.asked', { date: formatDate(r.createdAt) }) }}</span>
         <p class="text-sm">{{ t('appRequests.yourReason', { reason: r.reason }) }}</p>
-        <p v-if="r.decidedAt && r.status !== 'cancelled'" class="text-sm text-black/65">
+        <p v-if="r.decidedAt && r.status !== 'cancelled'" class="text-sm text-ink/65">
           {{ t('appRequests.decided', { status: t(`appRequests.status.${r.status}`), date: formatDate(r.decidedAt), name: r.decidedByName }) }}
         </p>
         <p v-if="r.decisionMessage" class="text-sm">
@@ -107,6 +107,6 @@ async function withdraw(r: AppRequest) {
         </div>
       </div>
     </Card>
-    <Card v-if="!requests.length"><p class="text-sm text-black/65">{{ t('appRequests.noRequests') }}</p></Card>
+    <Card v-if="!requests.length"><p class="text-sm text-ink/65">{{ t('appRequests.noRequests') }}</p></Card>
   </template>
 </template>

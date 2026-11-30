@@ -26,7 +26,7 @@ const backupLeft = computed(() => {
     <template #actions>
       <Button size="sm" @click="changingPassword = true">Change</Button>
     </template>
-    <p class="text-sm text-black/65">Use a password you don't use anywhere else.</p>
+    <p class="text-sm text-ink/65">Use a password you don't use anywhere else.</p>
   </Card>
 
   <!-- The On / Off badge sits beside the title, as in PageHeader's #badge.
@@ -49,17 +49,17 @@ const backupLeft = computed(() => {
         {{ security.passkeys ? 'Add app' : 'Turn on' }}
       </Button>
     </template>
-    <p v-if="security.authenticatorApp && security.passkeys" class="text-sm text-black/65">
+    <p v-if="security.authenticatorApp && security.passkeys" class="text-sm text-ink/65">
       After your password, you use a passkey or enter a code from your authenticator app. {{ backupLeft }}.
     </p>
-    <p v-else-if="security.authenticatorApp" class="text-sm text-black/65">
+    <p v-else-if="security.authenticatorApp" class="text-sm text-ink/65">
       After your password, you enter a code from your authenticator app. {{ backupLeft }}.
     </p>
-    <p v-else-if="security.passkeys" class="text-sm text-black/65">
+    <p v-else-if="security.passkeys" class="text-sm text-ink/65">
       After your password, you use one of your passkeys. You can add an authenticator app too, in case you can't use
       them.
     </p>
-    <p v-else class="text-sm text-black/65">
+    <p v-else class="text-sm text-ink/65">
       Turn it on so a stolen password isn't enough to get into your account. You'll need an authenticator app on your
       phone, or add a passkey below.
     </p>

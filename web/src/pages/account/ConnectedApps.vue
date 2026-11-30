@@ -47,7 +47,7 @@ async function remove(app: ConnectedApp) {
         <Avatar :user="{ name: app.client.name }" size="md" decorative />
         <div class="flex min-w-0 flex-1 flex-col">
           <AppName :client="app.client" as="h2" heading-class="text-base font-bold" :center="false" />
-          <span class="text-sm text-black/65">
+          <span class="text-sm text-ink/65">
             By {{ app.client.publisher }}<template v-if="app.grantedAt"> · connected {{ formatDate(app.grantedAt) }}</template>
           </span>
           <div v-if="app.source !== 'user'" class="mt-1">
@@ -61,12 +61,12 @@ async function remove(app: ConnectedApp) {
         <h3 class="text-sm font-bold">It can:</h3>
         <ul class="flex flex-col gap-2">
           <li v-for="scope in app.scopes" :key="scope.id" class="flex items-center gap-3 text-sm">
-            <component :is="scopeIcon(scope.icon)" class="size-4 shrink-0 text-black/65" aria-hidden="true" />
+            <component :is="scopeIcon(scope.icon)" class="size-4 shrink-0 text-ink/65" aria-hidden="true" />
             {{ scope.label }}
           </li>
         </ul>
       </div>
-      <p v-if="!app.scopes.length" class="text-sm text-black/65">You haven't signed in to it yet.</p>
+      <p v-if="!app.scopes.length" class="text-sm text-ink/65">You haven't signed in to it yet.</p>
       <div v-if="app.removable">
         <Button
           variant="danger"

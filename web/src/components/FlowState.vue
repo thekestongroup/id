@@ -21,7 +21,7 @@ const sent = ref(false)
       <h1 tabindex="-1" class="text-xl font-bold outline-none">Can't sign in from here</h1>
       <p class="text-sm" role="alert">{{ error }}</p>
       <template v-if="refused">
-        <p v-if="refused.pending || sent" class="text-sm text-black/65">{{ t('appRequests.pendingHint') }}</p>
+        <p v-if="refused.pending || sent" class="text-sm text-ink/65">{{ t('appRequests.pendingHint') }}</p>
         <RequestAccessForm
           v-else-if="asking"
           :client-id="refused.clientId"
@@ -33,7 +33,7 @@ const sent = ref(false)
           <Button size="sm" @click="asking = true">{{ t('appRequests.request') }}</Button>
         </div>
       </template>
-      <p class="text-sm text-black/65">Or go to <Link :as="RouterLink" to="/account">your Keston account</Link>.</p>
+      <p class="text-sm text-ink/65">Or go to <Link :as="RouterLink" to="/account">your Keston account</Link>.</p>
     </div>
   </Card>
   <div v-else-if="loading" class="flex justify-center py-12"><Spinner label="Loading" /></div>

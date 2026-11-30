@@ -31,7 +31,7 @@ defineExpose({ allMet: () => props.rules.every((r) => ruleMet(r, props.password)
 
 <template>
   <div class="flex flex-col gap-2">
-    <p class="text-sm font-medium">{{ t('passwordRules.heading') }}</p>
+    <p class="text-sm font-bold">{{ t('passwordRules.heading') }}</p>
     <Checklist :items="items" :invalid="invalid" />
   </div>
 </template>

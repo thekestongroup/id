@@ -61,7 +61,7 @@ async function answer(g: Guest, accept: boolean) {
 
 <template>
   <Card :title="t('guests.card.title')" :description="t('guests.card.description', { home })">
-    <ul class="flex flex-col divide-y divide-black/10">
+    <ul class="flex flex-col divide-y divide-ink/10">
       <li class="flex items-center gap-3 py-3 first:pt-0">
         <Building2 class="size-5 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1 truncate font-bold">{{ home }}</span>
@@ -73,16 +73,16 @@ async function answer(g: Guest, accept: boolean) {
         <Badge size="sm" color="blue">{{ t('guests.card.guest') }}</Badge>
         <Button size="sm" @click="leaving = g">{{ t('guests.card.leave') }}<span class="sr-only"> {{ g.organisationName }}</span></Button>
       </li>
-      <li v-if="!guestIn.length" class="py-3 text-sm text-black/65 last:pb-0">{{ t('guests.card.none') }}</li>
+      <li v-if="!guestIn.length" class="py-3 text-sm text-ink/65 last:pb-0">{{ t('guests.card.none') }}</li>
     </ul>
 
     <template v-if="invitations.length">
       <h3 class="mt-4 text-sm font-bold">{{ t('guests.card.invitations') }}</h3>
-      <ul class="mt-2 flex flex-col divide-y divide-black/10">
+      <ul class="mt-2 flex flex-col divide-y divide-ink/10">
         <li v-for="g in invitations" :key="g.id" class="flex flex-wrap items-center gap-3 py-3">
           <div class="flex min-w-0 flex-1 flex-col">
             <span class="truncate font-bold">{{ g.organisationName }}</span>
-            <span class="text-xs text-black/65">{{ t('guests.card.invitedBy', { name: g.invitedByName }) }}</span>
+            <span class="text-xs text-ink/65">{{ t('guests.card.invitedBy', { name: g.invitedByName }) }}</span>
           </div>
           <Button size="sm" :disabled="answering === g.id" @click="answer(g, false)">{{ t('guests.popup.decline') }}</Button>
           <Button size="sm" variant="primary" :disabled="answering === g.id" @click="answer(g, true)">{{ t('guests.popup.accept') }}</Button>

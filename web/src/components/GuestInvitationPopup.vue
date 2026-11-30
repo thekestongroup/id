@@ -69,7 +69,7 @@ async function answer(accept: boolean) {
   >
     <template #body>
       <p class="text-sm">{{ t('guests.popup.body', { name: item.organisationName, home: item.homeOrganisationName }) }}</p>
-      <p v-if="invitations.length > 1" class="mt-4 text-xs text-black/65">{{ t('guests.popup.moreWaiting', { count: invitations.length - 1 }) }}</p>
+      <p v-if="invitations.length > 1" class="mt-4 text-xs text-ink/65">{{ t('guests.popup.moreWaiting', { count: invitations.length - 1 }) }}</p>
     </template>
     <template #footer="{ close }">
       <Button :disabled="status !== 'idle'" @click="close">{{ t('guests.popup.later') }}</Button>

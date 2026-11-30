@@ -79,7 +79,7 @@ async function add() {
           autocomplete="current-password"
           :error-text="errors.password"
         />
-        <p v-if="errors.form" class="text-sm text-red" role="alert">{{ errors.form }}</p>
+        <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
     </template>

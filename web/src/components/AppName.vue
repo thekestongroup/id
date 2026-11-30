@@ -33,7 +33,7 @@ withDefaults(defineProps<{ client: ClientView; as?: 'h1' | 'h2'; headingClass?: 
       <button
         type="button"
         aria-label="Verified by The Keston Group."
-        :class="client.verification === 'owned' ? 'text-kblue' : 'text-blue'"
+        :class="client.verification === 'owned' ? 'text-primary-fg' : 'text-blue-fg'"
         class="flex cursor-pointer rounded-full outline-2 outline-offset-1 outline-transparent focus-visible:outline-focus"
       >
         <BadgeCheck class="size-5" aria-hidden="true" />

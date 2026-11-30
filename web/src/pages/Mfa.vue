@@ -104,7 +104,7 @@ async function switchMode(to: Mode) {
         <div class="flex flex-col gap-4">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">Check it's you</h1>
-            <p class="text-sm text-black/65">
+            <p class="text-sm text-ink/65">
               <template v-if="mode === 'passkey'">Use your passkey or security key to confirm it's you.</template>
               <template v-else-if="mode === 'app'">
                 Open your authenticator app and enter the code for Keston ID.
@@ -114,7 +114,7 @@ async function switchMode(to: Mode) {
           </div>
 
           <form v-if="mode === 'passkey'" class="flex flex-col gap-4" @submit.prevent="usePasskey">
-            <p v-if="passkeyMessage" class="text-sm text-red" role="alert">{{ passkeyMessage }}</p>
+            <p v-if="passkeyMessage" class="text-sm text-red-fg" role="alert">{{ passkeyMessage }}</p>
             <Button
               type="submit"
               variant="primary"
@@ -157,7 +157,7 @@ async function switchMode(to: Mode) {
             v-for="o in others"
             :key="o.mode"
             as="button"
-            class="py-1 text-xs text-black/65"
+            class="py-1 text-xs text-ink/65"
             @click="switchMode(o.mode)"
           >
             {{ o.label }}

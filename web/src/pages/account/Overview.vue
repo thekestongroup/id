@@ -105,14 +105,14 @@ async function end(s: SessionInfo) {
 
   <Card title="Where you're signed in" description="Sign out anywhere you don't recognise, then change your password.">
     <div v-if="!sessions" class="flex justify-center py-4"><Spinner label="Loading" /></div>
-    <ul v-else class="flex flex-col divide-y divide-black/10">
+    <ul v-else class="flex flex-col divide-y divide-ink/10">
       <li v-for="s in sessions" :key="s.id" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
         <div class="flex min-w-0 flex-1 flex-col">
           <span class="flex items-center gap-2 text-sm font-bold">
             {{ device(s.userAgent) }}
             <Badge v-if="s.current" size="sm" color="green">This device</Badge>
           </span>
-          <span class="text-xs text-black/65">
+          <span class="text-xs text-ink/65">
             Last used {{ formatDateTime(s.lastSeenAt) }}<template v-if="s.ip"> · {{ s.ip }}</template>
           </span>
         </div>
