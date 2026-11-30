@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ChevronRight, LogOut, UserPlus } from '@lucide/vue'
-import { Avatar, Badge, Button, Card, Divider, Spinner } from '@thekestongroup/ui'
+import { LogOut, UserPlus } from '@lucide/vue'
+import { ActionList, type ActionListItem, Avatar, Badge, Button, Card, Divider, Spinner } from '@thekestongroup/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppName from '../components/AppName.vue'
@@ -32,6 +32,18 @@ onMounted(async () => {
   client.value = flow?.client
 })
 
+// One row per account; "Needs a code" joins the email on the second line.
+const byId = (id: string) => accounts.value?.find((a) => a.id === id)
+const accountItems = computed<ActionListItem[]>(() =>
+  (accounts.value ?? []).map((account) => ({
+    key: account.id,
+    label: account.name,
+    description: account.needsMfa ? `${account.email} · Needs a code to finish signing in` : account.email,
+    disabled: !!choosing.value && choosing.value !== account.id,
+    loading: choosing.value === account.id
+  }))
+)
+
 async function choose(account: SignedInAccount) {
   choosing.value = account.id
   error.value = undefined
@@ -61,29 +73,14 @@ function useAnother() {
           <p v-else class="text-base">Signed in to this browser</p>
         </div>
 
-        <!-- overflow-hidden: the rows' hover background follows the rounded corners. -->
-        <ul class="flex flex-col divide-y divide-ink/10 overflow-hidden rounded border border-ink/10" aria-label="Signed-in accounts">
-          <li v-for="account in accounts" :key="account.id">
-            <button
-              type="button"
-              class="flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left outline-2 -outline-offset-2 outline-transparent transition-colors hover:bg-hover focus-visible:outline-focus disabled:cursor-wait"
-              :disabled="!!choosing"
-              @click="choose(account)"
-            >
-              <Avatar :user="{ name: account.name, avatar: account.avatar }" size="md" decorative />
-              <span class="flex min-w-0 flex-1 flex-col">
-                <span class="flex items-center gap-2">
-                  <span class="truncate text-sm font-bold">{{ account.name }}</span>
-                  <Badge v-if="account.active && !client" size="sm" color="green">Using now</Badge>
-                </span>
-                <span class="truncate text-xs text-ink/65">{{ account.email }}</span>
-                <span v-if="account.needsMfa" class="text-xs text-ink/65">Needs a code to finish signing in</span>
-              </span>
-              <Spinner v-if="choosing === account.id" size="sm" label="Switching" />
-              <ChevronRight v-else class="size-4 shrink-0 text-ink/55" aria-hidden="true" />
-            </button>
-          </li>
-        </ul>
+        <ActionList label="Signed-in accounts" :items="accountItems" @select="(item) => choose(byId(item.key!)!)">
+          <template #leading="{ item }">
+            <Avatar :user="{ name: item.label, avatar: byId(item.key!)?.avatar }" size="md" decorative />
+          </template>
+          <template #badges="{ item }">
+            <Badge v-if="byId(item.key!)?.active && !client" size="sm" color="green">Using now</Badge>
+          </template>
+        </ActionList>
 
         <p v-if="error" class="text-sm text-red-fg" role="alert">{{ error }}</p>
 

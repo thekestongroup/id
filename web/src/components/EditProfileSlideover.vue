@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ImageUp, Trash2 } from '@lucide/vue'
-import { Avatar, Button, type ButtonStatus, Input, Slideover, useNotifications } from '@thekestongroup/ui'
+import { Avatar, Button, type ButtonStatus, FileUpload, Input, Slideover, useNotifications } from '@thekestongroup/ui'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../lib/api'
@@ -22,7 +22,6 @@ const form = reactive({ name: '', username: '' })
 const errors = reactive<{ name?: string; username?: string; picture?: string }>({})
 const status = ref<ButtonStatus>('idle')
 const pictureBusy = ref(false)
-const fileInput = ref<HTMLInputElement>()
 
 watch(open, (isOpen) => {
   if (!isOpen || !me.value) return
@@ -60,8 +59,7 @@ async function save() {
   }
 }
 
-async function upload(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
+async function upload([file]: File[]) {
   if (!file) return
   pictureBusy.value = true
   errors.picture = undefined
@@ -72,7 +70,6 @@ async function upload(event: Event) {
     errors.picture = message(e)
   } finally {
     pictureBusy.value = false
-    if (fileInput.value) fileInput.value.value = ''
   }
 }
 
@@ -98,16 +95,21 @@ async function removePicture() {
           <div class="flex items-center gap-4">
             <Avatar :user="me.user" size="xl" decorative />
             <div class="flex flex-wrap gap-2">
-              <Button size="sm" :status="pictureBusy ? 'loading' : 'idle'" loading-text="Uploading" @click="fileInput?.click()">
+              <FileUpload
+                size="sm"
+                accept="image/png,image/jpeg,image/gif"
+                :label="me.user.avatar ? 'Change picture' : 'Add a picture'"
+                :status="pictureBusy ? 'loading' : 'idle'"
+                loading-text="Uploading"
+                @select="upload"
+              >
                 <template #leading><ImageUp /></template>
-                {{ me.user.avatar ? 'Change picture' : 'Add a picture' }}
-              </Button>
+              </FileUpload>
               <Button v-if="me.user.avatar" size="sm" variant="ghost" :disabled="pictureBusy" @click="removePicture">
                 <template #leading><Trash2 /></template>
                 Remove
               </Button>
             </div>
-            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/gif" class="sr-only" tabindex="-1" aria-hidden="true" @change="upload" />
           </div>
           <p v-if="errors.picture" class="text-sm text-red-fg" role="alert">{{ errors.picture }}</p>
           <p v-else class="text-xs text-ink/65">PNG, JPEG or GIF, under 2 MB. Square pictures look best.</p>
