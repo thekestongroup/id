@@ -59,14 +59,14 @@ function switchAccount() {
         <div class="flex flex-col gap-6">
           <div class="flex items-center justify-center gap-3" aria-hidden="true">
             <Avatar :user="{ name: client.name }" size="lg" decorative />
-            <ArrowLeftRight class="size-5 text-black/55" />
+            <ArrowLeftRight class="size-5 text-ink/55" />
             <Avatar :user="user" size="lg" decorative />
           </div>
 
           <div class="flex flex-col gap-1 text-center">
             <AppName :client="client" />
             <p class="text-base">wants to access your Keston account</p>
-            <p class="text-sm text-black/65">An app by {{ client.publisher }}</p>
+            <p class="text-sm text-ink/65">An app by {{ client.publisher }}</p>
           </div>
 
           <!-- Who's signed in, as a small Card in a row. -->
@@ -75,7 +75,7 @@ function switchAccount() {
               <Avatar :user="user" size="sm" decorative />
               <div class="flex min-w-0 flex-col">
                 <span class="truncate text-sm font-bold">{{ user.name }}</span>
-                <span class="truncate text-xs text-black/65">{{ user.email }}</span>
+                <span class="truncate text-xs text-ink/65">{{ user.email }}</span>
               </div>
             </div>
             <Button size="sm" class="shrink-0" @click="switchAccount">Switch account</Button>
@@ -87,12 +87,12 @@ function switchAccount() {
               <li v-for="scope in required" :key="scope.id" class="flex items-start gap-3">
                 <component
                   :is="scopeIcon(scope.icon)"
-                  class="mt-0.5 size-4 shrink-0 text-black/65"
+                  class="mt-0.5 size-4 shrink-0 text-ink/65"
                   aria-hidden="true"
                 />
                 <div class="flex flex-col gap-0.5">
                   <span class="text-sm">{{ scope.label }}</span>
-                  <span class="text-xs text-black/65">{{ scope.id === 'email' ? user.email : scope.description }}</span>
+                  <span class="text-xs text-ink/65">{{ scope.id === 'email' ? user.email : scope.description }}</span>
                 </div>
               </li>
             </ul>
@@ -111,8 +111,8 @@ function switchAccount() {
 
           <Divider />
 
-          <p class="text-xs text-black/65">
-            You'll be sent to <span class="font-bold text-black">{{ client.redirectHost }}</span>. Make sure you trust
+          <p class="text-xs text-ink/65">
+            You'll be sent to <span class="font-bold text-ink">{{ client.redirectHost }}</span>. Make sure you trust
             {{ client.name }}: read its
             <Link :href="client.privacyUrl || '#'" new-tab>privacy policy</Link>
             and
@@ -120,7 +120,7 @@ function switchAccount() {
             Keston account.
           </p>
 
-          <p v-if="error" class="text-sm text-red" role="alert">{{ error }}</p>
+          <p v-if="error" class="text-sm text-red-fg" role="alert">{{ error }}</p>
 
           <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button :disabled="allowStatus !== 'idle'" @click="cancel">Cancel</Button>

@@ -15,10 +15,10 @@ withDefaults(defineProps<{ brand?: 'tkg' | 'kestonId' }>(), { brand: 'kestonId' 
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-background text-black">
+  <div class="flex min-h-screen flex-col bg-background text-ink">
     <div class="flex flex-1 flex-col items-center px-4 py-12">
       <main class="flex w-full max-w-100 flex-col gap-6">
-        <div v-if="brand === 'tkg'" class="flex items-center justify-center gap-2 text-primary">
+        <div v-if="brand === 'tkg'" class="flex items-center justify-center gap-2 text-primary-fg">
           <span
             class="flex size-8 items-center justify-center rounded bg-primary text-xs font-bold text-white"
             aria-hidden="true"
@@ -26,7 +26,7 @@ withDefaults(defineProps<{ brand?: 'tkg' | 'kestonId' }>(), { brand: 'kestonId' 
           >
           <span class="text-lg font-bold">The Keston Group</span>
         </div>
-        <div v-else class="flex items-center justify-center gap-2 text-primary">
+        <div v-else class="flex items-center justify-center gap-2 text-primary-fg">
           <ShieldCheck class="size-6" aria-hidden="true" />
           <span class="text-lg font-bold">Keston ID</span>
         </div>

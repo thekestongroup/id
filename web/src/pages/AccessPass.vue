@@ -43,7 +43,7 @@ async function signIn() {
         <div class="flex flex-col gap-6">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">Sign in with an access pass</h1>
-            <p class="text-sm text-black/65">
+            <p class="text-sm text-ink/65">
               Use the access pass your organisation's IT team gave you. Next, you'll set up MFA again.
             </p>
           </div>
@@ -62,7 +62,7 @@ async function signIn() {
             >
               <template #leading><Ticket /></template>
             </Input>
-            <p v-if="errors.form" class="text-sm text-red" role="alert">{{ errors.form }}</p>
+            <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
             <Button type="submit" variant="primary" :status="status" loading-text="Signing in" success-text="Signed in">
               Sign in
             </Button>

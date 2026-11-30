@@ -54,14 +54,14 @@ function edit(p: Passkey) {
         <Button size="sm" variant="primary" @click="adding = true">Add a passkey</Button>
       </template>
     </EmptyState>
-    <ul v-else class="flex flex-col divide-y divide-black/10">
+    <ul v-else class="flex flex-col divide-y divide-ink/10">
       <li v-for="p in passkeys" :key="p.id" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
         <div class="flex min-w-0 flex-1 flex-col">
           <span class="flex min-w-0 items-center gap-2 text-sm font-bold">
             <span class="truncate">{{ p.name }}</span>
             <Badge v-if="!p.synced" size="sm">On one device</Badge>
           </span>
-          <span class="text-xs text-black/65">
+          <span class="text-xs text-ink/65">
             <template v-if="p.lastUsedAt">Last used {{ formatDate(p.lastUsedAt) }}</template>
             <template v-else>Not used yet</template>
             · Added {{ formatDate(p.createdAt) }}

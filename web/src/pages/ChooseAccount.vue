@@ -62,7 +62,7 @@ function useAnother() {
         </div>
 
         <!-- overflow-hidden: the rows' hover background follows the rounded corners. -->
-        <ul class="flex flex-col divide-y divide-black/10 overflow-hidden rounded border border-black/15" aria-label="Signed-in accounts">
+        <ul class="flex flex-col divide-y divide-ink/10 overflow-hidden rounded border border-ink/10" aria-label="Signed-in accounts">
           <li v-for="account in accounts" :key="account.id">
             <button
               type="button"
@@ -76,16 +76,16 @@ function useAnother() {
                   <span class="truncate text-sm font-bold">{{ account.name }}</span>
                   <Badge v-if="account.active && !client" size="sm" color="green">Using now</Badge>
                 </span>
-                <span class="truncate text-xs text-black/65">{{ account.email }}</span>
-                <span v-if="account.needsMfa" class="text-xs text-black/65">Needs a code to finish signing in</span>
+                <span class="truncate text-xs text-ink/65">{{ account.email }}</span>
+                <span v-if="account.needsMfa" class="text-xs text-ink/65">Needs a code to finish signing in</span>
               </span>
               <Spinner v-if="choosing === account.id" size="sm" label="Switching" />
-              <ChevronRight v-else class="size-4 shrink-0 text-black/55" aria-hidden="true" />
+              <ChevronRight v-else class="size-4 shrink-0 text-ink/55" aria-hidden="true" />
             </button>
           </li>
         </ul>
 
-        <p v-if="error" class="text-sm text-red" role="alert">{{ error }}</p>
+        <p v-if="error" class="text-sm text-red-fg" role="alert">{{ error }}</p>
 
         <div class="flex flex-col gap-2">
           <Button @click="useAnother">

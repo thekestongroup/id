@@ -140,7 +140,7 @@ async function enable(value = code.value) {
         <div class="flex flex-col gap-6">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">{{ t('requiredPassword.title') }}</h1>
-            <p class="text-sm text-black/65">{{ t('requiredPassword.intro') }}</p>
+            <p class="text-sm text-ink/65">{{ t('requiredPassword.intro') }}</p>
           </div>
           <form class="flex flex-col gap-4" novalidate @submit.prevent="savePassword">
             <InputPassword
@@ -150,14 +150,14 @@ async function enable(value = code.value) {
               :error-text="pwErrors.next"
             />
             <PasswordRules :rules="rules" :password="pw.next" :invalid="pwTried" />
-            <p class="-mt-2 text-sm text-black/65">{{ t('passwordRules.different') }}</p>
+            <p class="-mt-2 text-sm text-ink/65">{{ t('passwordRules.different') }}</p>
             <InputPassword
               v-model="pw.confirm"
               :label="t('requiredPassword.confirmLabel')"
               autocomplete="new-password"
               :error-text="pwErrors.confirm"
             />
-            <p v-if="pwErrors.form" class="text-sm text-red" role="alert">{{ pwErrors.form }}</p>
+            <p v-if="pwErrors.form" class="text-sm text-red-fg" role="alert">{{ pwErrors.form }}</p>
             <Button type="submit" variant="primary" :status="pwStatus" :loading-text="t('requiredPassword.saving')">{{ t('requiredPassword.continue') }}</Button>
           </form>
         </div>
@@ -168,7 +168,7 @@ async function enable(value = code.value) {
         <div v-if="backupCodes" class="flex flex-col gap-4">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">Save your backup codes</h1>
-            <p class="text-sm text-black/65">
+            <p class="text-sm text-ink/65">
               MFA is on. If you lose your phone, each of these codes signs you in once. Save them somewhere safe, like
               a password manager. You won't see them again.
             </p>
@@ -181,23 +181,23 @@ async function enable(value = code.value) {
         <div v-else class="flex flex-col gap-4">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">Set up MFA</h1>
-            <p v-if="graceUntil" class="text-sm text-black/65">
+            <p v-if="graceUntil" class="text-sm text-ink/65">
               Your organisation requires MFA from {{ graceUntil }}. Set it up now: add Keston ID to an authenticator
               app on your phone, like Google Authenticator, Microsoft Authenticator or 1Password. You'll enter a code
               from it when you sign in.
             </p>
-            <p v-else class="text-sm text-black/65">
+            <p v-else class="text-sm text-ink/65">
               Before you continue, add Keston ID to an authenticator app on your phone, like Google Authenticator,
               Microsoft Authenticator or 1Password. You'll enter a code from it when you sign in.
             </p>
           </div>
-          <p v-if="setupError" class="text-sm text-red" role="alert">{{ setupError }}</p>
+          <p v-if="setupError" class="text-sm text-red-fg" role="alert">{{ setupError }}</p>
           <div v-else-if="!setup" class="flex justify-center py-12"><Spinner label="Getting your code" /></div>
           <template v-else>
             <img
               :src="setup.qrCode"
               alt="QR code to add Keston ID to your authenticator app"
-              class="mx-auto size-48 rounded border border-black/15 bg-white p-2 [image-rendering:pixelated]"
+              class="mx-auto size-48 rounded border border-ink/10 bg-white p-2 [image-rendering:pixelated]"
             />
             <div class="flex flex-col gap-2 text-sm">
               <p>On this phone? <Link :href="setup.otpauthUrl">Open in your authenticator app</Link></p>

@@ -109,8 +109,8 @@ async function removePicture() {
             </div>
             <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/gif" class="sr-only" tabindex="-1" aria-hidden="true" @change="upload" />
           </div>
-          <p v-if="errors.picture" class="text-sm text-red" role="alert">{{ errors.picture }}</p>
-          <p v-else class="text-xs text-black/65">PNG, JPEG or GIF, under 2 MB. Square pictures look best.</p>
+          <p v-if="errors.picture" class="text-sm text-red-fg" role="alert">{{ errors.picture }}</p>
+          <p v-else class="text-xs text-ink/65">PNG, JPEG or GIF, under 2 MB. Square pictures look best.</p>
         </div>
 
         <Input v-if="me.editable.name" v-model="form.name" label="Name" autocomplete="name" :error-text="errors.name" />
@@ -123,7 +123,7 @@ async function removePicture() {
           helper="You sign in with this. Your apps may need you to sign in again."
           :error-text="errors.username"
         >
-          <template #trailing><span class="text-sm text-black/65">@{{ me.domain }}</span></template>
+          <template #trailing><span class="text-sm text-ink/65">@{{ me.domain }}</span></template>
         </Input>
         <template v-for="k in workKeys" :key="k">
           <Input

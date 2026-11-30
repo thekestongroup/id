@@ -112,13 +112,13 @@ async function finished() {
           Scan this QR code with an authenticator app on your phone, like Google Authenticator, Microsoft
           Authenticator or 1Password.
         </p>
-        <p v-if="setupError" class="text-sm text-red" role="alert">{{ setupError }}</p>
+        <p v-if="setupError" class="text-sm text-red-fg" role="alert">{{ setupError }}</p>
         <div v-else-if="!setup" class="flex justify-center py-12"><Spinner label="Getting your code" /></div>
         <template v-else>
           <img
             :src="setup.qrCode"
             alt="QR code to add Keston ID to your authenticator app"
-            class="mx-auto size-48 rounded border border-black/15 bg-white p-2 [image-rendering:pixelated]"
+            class="mx-auto size-48 rounded border border-ink/10 bg-white p-2 [image-rendering:pixelated]"
           />
           <div class="flex flex-col gap-2 text-sm">
             <p>
