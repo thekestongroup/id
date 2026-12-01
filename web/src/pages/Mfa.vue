@@ -98,7 +98,7 @@ async function switchMode(to: Mode) {
 </script>
 
 <template>
-  <KestonIdPage :brand="client ? 'tkg' : 'kestonId'">
+  <KestonIdPage :app="client">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <Card :ui="{ footer: 'justify-evenly' }">
         <div class="flex flex-col gap-4">

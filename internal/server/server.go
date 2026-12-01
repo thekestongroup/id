@@ -230,10 +230,12 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// csp is the policy for Keston ID's own pages: scripts, styles, images and
-// requests only from this origin, no plugins, no inline script. Violations are
-// POSTed to /csp-report and logged.
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; " +
+// csp is the policy for Keston ID's own pages: scripts, styles and requests
+// only from this origin, no plugins, no inline script. Images may also come
+// from any https:// address, for the logo of the app someone is signing in
+// to (set by its admins in Keston Admin, https only); the page loads it with
+// no referrer. Violations are POSTed to /csp-report and logged.
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; " +
 	"font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; " +
 	"base-uri 'none'; object-src 'none'; frame-ancestors 'none'; report-uri /csp-report"
 

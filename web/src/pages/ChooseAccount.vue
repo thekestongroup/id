@@ -61,7 +61,7 @@ function useAnother() {
 </script>
 
 <template>
-  <KestonIdPage :brand="client ? 'tkg' : 'kestonId'">
+  <KestonIdPage :app="client">
     <div v-if="!accounts" class="flex justify-center py-12"><Spinner label="Loading" /></div>
     <Card v-else>
       <div class="flex flex-col gap-6">

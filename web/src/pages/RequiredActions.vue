@@ -133,7 +133,7 @@ async function enable(value = code.value) {
 </script>
 
 <template>
-  <KestonIdPage :brand="client ? 'tkg' : 'kestonId'">
+  <KestonIdPage :app="client">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <!-- Choose a new password. -->
       <Card v-if="action === 'password'">

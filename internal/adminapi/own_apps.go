@@ -56,6 +56,7 @@ type ownAppJSON struct {
 	Description string `json:"description"`
 	Protocol    string `json:"protocol"`
 	LogoURL     string `json:"logoUrl"`
+	AccentColor string `json:"accentColor"`
 	PrivacyURL  string `json:"privacyUrl"`
 	TermsURL    string `json:"termsUrl"`
 	OIDC        *struct {
@@ -79,7 +80,7 @@ type ownAppJSON struct {
 
 func (a *API) ownAppView(ctx context.Context, c *store.Client) (ownAppJSON, error) {
 	v := ownAppJSON{ID: c.ID, Name: c.Name, Description: c.Description, Protocol: c.Protocol, LogoURL: c.LogoURL, PrivacyURL: c.PrivacyURL,
-		TermsURL: c.TermsURL}
+		TermsURL: c.TermsURL, AccentColor: c.AccentColor}
 	switch c.Protocol {
 	case "saml":
 		app, err := a.store.SAMLApp(ctx, c.ID)
@@ -171,6 +172,7 @@ type ownAppBody struct {
 	Name        *string `json:"name"`
 	Description *string `json:"description"`
 	LogoURL     *string `json:"logoUrl"`
+	AccentColor *string `json:"accentColor"`
 	PrivacyURL  *string `json:"privacyUrl"`
 	TermsURL    *string `json:"termsUrl"`
 	// OpenID Connect
@@ -271,6 +273,14 @@ func (a *API) saveOwnApp(w http.ResponseWriter, r *http.Request, c *store.Client
 			return
 		}
 		*f.target = v
+	}
+	if body.AccentColor != nil {
+		colour, problem := accentColour(*body.AccentColor)
+		if problem != "" {
+			writeFieldError(w, "accentColor", problem)
+			return
+		}
+		c.AccentColor = colour
 	}
 
 	if c.Protocol == "saml" {

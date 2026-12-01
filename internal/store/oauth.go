@@ -35,6 +35,9 @@ type Client struct {
 	// "oidc" or "saml".
 	Protocol string `json:"protocol"`
 	LogoURL  string `json:"logoUrl"`
+	// The app's accent colour ("#RRGGBB", or "" for Keston's): the buttons on
+	// Keston ID's pages when the app sent people there.
+	AccentColor string `json:"accentColor"`
 	// A single-page or mobile app (PKCE, no secret), added by an organisation.
 	Native bool `json:"native"`
 	// What the app is for (shown to organisations on its page).
@@ -54,14 +57,14 @@ const (
 
 const clientColumns = `id, name, publisher, verification, secret_hash, redirect_uris, post_logout_redirect_uris,
 	required_scopes, optional_scopes, skip_consent, backchannel_logout_uri, privacy_url, terms_url, dev_mode, builtin,
-	organisation_id, protocol, logo_url, native, description, managed_by, retired_at`
+	organisation_id, protocol, logo_url, native, description, managed_by, retired_at, accent_color`
 
 func scanClient(row pgx.Row) (*Client, error) {
 	var c Client
 	if err := row.Scan(&c.ID, &c.Name, &c.Publisher, &c.Verification, &c.SecretHash, &c.RedirectURIs,
 		&c.PostLogoutRedirectURIs, &c.RequiredScopes, &c.OptionalScopes, &c.SkipConsent, &c.BackchannelLogoutURI,
 		&c.PrivacyURL, &c.TermsURL, &c.DevMode, &c.Builtin, &c.OrganisationID, &c.Protocol, &c.LogoURL,
-		&c.Native, &c.Description, &c.ManagedBy, &c.RetiredAt); err != nil {
+		&c.Native, &c.Description, &c.ManagedBy, &c.RetiredAt, &c.AccentColor); err != nil {
 		return nil, notFound(err)
 	}
 	return &c, nil

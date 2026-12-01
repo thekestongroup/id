@@ -191,11 +191,15 @@ type clientView struct {
 	PrivacyURL   string `json:"privacyUrl"`
 	TermsURL     string `json:"termsUrl"`
 	RedirectHost string `json:"redirectHost,omitempty"`
+	// The app's logo and accent colour, for the top of the page and its
+	// buttons. Empty: none set.
+	LogoURL     string `json:"logoUrl,omitempty"`
+	AccentColor string `json:"accentColor,omitempty"`
 }
 
 func viewClient(c *store.Client, redirectURI string) clientView {
 	v := clientView{ID: c.ID, Name: c.Name, Publisher: c.Publisher, Verification: c.Verification,
-		PrivacyURL: c.PrivacyURL, TermsURL: c.TermsURL}
+		PrivacyURL: c.PrivacyURL, TermsURL: c.TermsURL, LogoURL: c.LogoURL, AccentColor: c.AccentColor}
 	if u, err := url.Parse(redirectURI); err == nil {
 		v.RedirectHost = u.Host
 	}

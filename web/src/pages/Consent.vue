@@ -53,7 +53,7 @@ function switchAccount() {
 </script>
 
 <template>
-  <KestonIdPage brand="tkg">
+  <KestonIdPage :app="client">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <Card v-if="client && user" padding="md">
         <div class="flex flex-col gap-6">

@@ -37,7 +37,7 @@ async function signIn() {
 </script>
 
 <template>
-  <KestonIdPage :brand="client ? 'tkg' : 'kestonId'">
+  <KestonIdPage :app="client">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <Card>
         <div class="flex flex-col gap-6">

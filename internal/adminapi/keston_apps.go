@@ -60,6 +60,7 @@ type kestonAppJSON struct {
 	Publisher              string   `json:"publisher"`
 	Type                   string   `json:"type"`
 	LogoURL                string   `json:"logoUrl"`
+	AccentColor            string   `json:"accentColor"`
 	PrivacyURL             string   `json:"privacyUrl"`
 	TermsURL               string   `json:"termsUrl"`
 	RedirectURIs           []string `json:"redirectUris"`
@@ -78,7 +79,7 @@ func (a *API) kestonAppView(c *store.Client) kestonAppJSON {
 		typ = typeNative
 	}
 	return kestonAppJSON{ID: c.ID, Name: c.Name, Description: c.Description, Publisher: c.Publisher, Type: typ,
-		LogoURL: c.LogoURL, PrivacyURL: c.PrivacyURL, TermsURL: c.TermsURL, RedirectURIs: c.RedirectURIs,
+		LogoURL: c.LogoURL, AccentColor: c.AccentColor, PrivacyURL: c.PrivacyURL, TermsURL: c.TermsURL, RedirectURIs: c.RedirectURIs,
 		PostLogoutRedirectURIs: c.PostLogoutRedirectURIs, Scopes: append(slices.Clone(c.RequiredScopes), c.OptionalScopes...),
 		ManagedBy: c.ManagedBy, Retired: c.RetiredAt != nil, HasSecret: c.SecretHash != nil, Issuer: a.issuer,
 		DiscoveryURL: a.issuer + "/.well-known/openid-configuration"}
@@ -128,6 +129,7 @@ type kestonAppBody struct {
 	Description            *string   `json:"description"`
 	Type                   *string   `json:"type"`
 	LogoURL                *string   `json:"logoUrl"`
+	AccentColor            *string   `json:"accentColor"`
 	PrivacyURL             *string   `json:"privacyUrl"`
 	TermsURL               *string   `json:"termsUrl"`
 	RedirectURIs           *[]string `json:"redirectUris"`
@@ -208,6 +210,14 @@ func (a *API) saveKestonApp(w http.ResponseWriter, r *http.Request, c *store.Cli
 			return
 		}
 		*f.target = v
+	}
+	if body.AccentColor != nil {
+		colour, problem := accentColour(*body.AccentColor)
+		if problem != "" {
+			writeFieldError(w, "accentColor", problem)
+			return
+		}
+		c.AccentColor = colour
 	}
 	if body.RedirectURIs != nil {
 		uris, bad := cleanRedirects(*body.RedirectURIs, c.Native)
