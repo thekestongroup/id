@@ -15,6 +15,7 @@ import { api, type Notification } from '../../lib/api'
 import { footer } from '../../lib/footer'
 import { invitations, loadInvitations } from '../../lib/guests'
 import { me, signOut } from '../../lib/session'
+import BrandMark from '../../components/BrandMark.vue'
 
 const { t } = useI18n()
 
@@ -104,6 +105,7 @@ const nav = computed<SidebarSection[]>(() => [
     @switch-account="router.push('/choose-account')"
     @log-out="signOut(router)"
   >
+    <template #header-leading><BrandMark brand="id" class="size-7" /></template>
     <template #header-trailing>
       <NotificationPane :notifications="notifications" />
     </template>

@@ -15,6 +15,10 @@ export interface ClientView {
   termsUrl: string
   /** Where people are sent back to, e.g. "learn.keston.co". */
   redirectHost?: string
+  /** The app's logo (https), shown at the top of the page. */
+  logoUrl?: string
+  /** The app's accent colour, e.g. "#2448FF": the page's buttons. Always readable with white text. */
+  accentColor?: string
 }
 
 export interface ScopeInfo {

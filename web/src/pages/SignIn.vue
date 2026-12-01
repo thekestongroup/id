@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { KeyRound, Lock, Mail } from '@lucide/vue'
-import { Avatar, Button, type ButtonStatus, Card, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
+import { Button, type ButtonStatus, Card, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppName from '../components/AppName.vue'
@@ -80,13 +80,10 @@ onBeforeUnmount(() => autofill?.abort())
 </script>
 
 <template>
-  <KestonIdPage :brand="client ? 'tkg' : 'kestonId'">
+  <KestonIdPage :app="client">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <Card padding="md" :ui="{ footer: 'justify-center' }">
         <div class="flex flex-col gap-6">
-          <div v-if="client" class="flex justify-center" aria-hidden="true">
-            <Avatar :user="{ name: client.name }" size="lg" decorative />
-          </div>
 
           <div class="flex flex-col gap-1 text-center">
             <AppName v-if="client" :client="client" />

@@ -34,20 +34,20 @@ func (s *Store) KestonClient(ctx context.Context, id string) (*Client, error) {
 func (s *Store) CreateKestonClient(ctx context.Context, c *Client) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO clients (id, name, publisher, verification, redirect_uris,
 			post_logout_redirect_uris, required_scopes, optional_scopes, privacy_url, terms_url, protocol, logo_url,
-			native, description, managed_by)
-		VALUES ($1, $2, $3, 'none', $4, $5, $6, '{}', $7, $8, 'oidc', $9, $10, $11, 'admin')`,
+			native, description, managed_by, accent_color)
+		VALUES ($1, $2, $3, 'none', $4, $5, $6, '{}', $7, $8, 'oidc', $9, $10, $11, 'admin', $12)`,
 		c.ID, c.Name, KestonPublisher, c.RedirectURIs, c.PostLogoutRedirectURIs, c.RequiredScopes, c.PrivacyURL,
-		c.TermsURL, c.LogoURL, c.Native, c.Description)
+		c.TermsURL, c.LogoURL, c.Native, c.Description, c.AccentColor)
 	return err
 }
 
 // UpdateKestonClient changes an admin-managed Keston-wide app (not its type).
 func (s *Store) UpdateKestonClient(ctx context.Context, c *Client) error {
 	tag, err := s.DB.Exec(ctx, `UPDATE clients SET name = $2, redirect_uris = $3, post_logout_redirect_uris = $4,
-			required_scopes = $5, privacy_url = $6, terms_url = $7, logo_url = $8, description = $9
+			required_scopes = $5, privacy_url = $6, terms_url = $7, logo_url = $8, description = $9, accent_color = $10
 		WHERE id = $1 AND organisation_id IS NULL AND managed_by = 'admin'`,
 		c.ID, c.Name, c.RedirectURIs, c.PostLogoutRedirectURIs, c.RequiredScopes, c.PrivacyURL, c.TermsURL,
-		c.LogoURL, c.Description)
+		c.LogoURL, c.Description, c.AccentColor)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
