@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { KeyRound, Lock, Mail } from '@lucide/vue'
-import { Button, type ButtonStatus, Card, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
+import { Button, type ButtonStatus, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import AppName from '../components/AppName.vue'
 import FlowState from '../components/FlowState.vue'
 import KestonIdPage from '../components/KestonIdPage.vue'
+import SplitCard from '../components/SplitCard.vue'
 import { api, ApiError } from '../lib/api'
 import { autofillSupported, cancelled, passkeyError, passkeySignIn, passkeysSupported } from '../lib/passkeys'
 import { useFlow } from '../lib/useFlow'
 
 /**
- * Signing in to an app: its name and verification mark at the top, email and
- * password, and the terms people agree to by signing in. From the SignIn
- * story in Keston UI's "Examples/Keston ID". Without an app (signing in to
- * Keston ID itself) it says so instead.
+ * Signing in: the wide two-column card (SplitCard), like Choose an account.
+ * The app's logo, "Sign in" and "to continue to <app>" on the left (without
+ * an app, signing in to Keston ID itself, the Keston ID mark); email and
+ * password, passkeys, access passes and the terms on the right.
  */
 const { authRequestID, client, error: flowError, refused, loading, next } = useFlow('sign-in')
 
@@ -80,64 +80,53 @@ onBeforeUnmount(() => autofill?.abort())
 </script>
 
 <template>
-  <KestonIdPage :app="client">
+  <!-- Wide like Choose an account; a narrow card if it can't go on. -->
+  <KestonIdPage :app="client" :wide="!flowError">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
-      <Card padding="md" :ui="{ footer: 'justify-center' }">
-        <div class="flex flex-col gap-6">
+      <SplitCard :client="client" title="Sign in" intro="with your Keston account">
+        <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
+          <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
+            <template #leading><Mail /></template>
+          </Input>
+          <!-- Forgot password? shows by the label but is reached by Tab after
+               the field, so people typing their password aren't sent to it. -->
+          <InputPassword
+            v-model="form.password"
+            label="Password"
+            autocomplete="current-password"
+            :error-text="errors.password"
+          >
+            <template #leading><Lock /></template>
+            <template #label-trailing>
+              <Link :as="RouterLink" to="/forgot-password" class="text-ink/65">Forgot password?</Link>
+            </template>
+          </InputPassword>
+          <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
+          <Button type="submit" variant="primary" :status="status" loading-text="Signing in" success-text="Signed in">
+            Sign in
+          </Button>
+        </form>
 
-          <div class="flex flex-col gap-1 text-center">
-            <AppName v-if="client" :client="client" />
-            <h1 v-else tabindex="-1" class="text-xl font-bold outline-none">Sign in</h1>
-            <p class="text-base">Sign in with your Keston account</p>
-            <p v-if="client" class="text-sm text-ink/65">An app by {{ client.publisher }}</p>
-          </div>
-
-          <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
-            <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
-              <template #leading><Mail /></template>
-            </Input>
-            <!-- Forgot password? shows by the label but is reached by Tab after
-                 the field, so people typing their password aren't sent to it. -->
-            <InputPassword
-              v-model="form.password"
-              label="Password"
-              autocomplete="current-password"
-              :error-text="errors.password"
-            >
-              <template #leading><Lock /></template>
-              <template #label-trailing>
-                <Link :as="RouterLink" to="/forgot-password" class="text-ink/65">Forgot password?</Link>
-              </template>
-            </InputPassword>
-            <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
-            <Button type="submit" variant="primary" :status="status" loading-text="Signing in" success-text="Signed in">
-              Sign in
-            </Button>
-          </form>
-
-          <template v-if="canUsePasskeys">
-            <Divider label="or" />
-            <Button
-              :status="passkeyStatus"
-              loading-text="Waiting for your passkey"
-              success-text="Signed in"
-              @click="signInWithPasskey"
-            >
-              <template #leading><KeyRound /></template>
-              Sign in with a passkey
-            </Button>
-          </template>
-          <p class="text-center text-sm">
-            <Link :as="RouterLink" :to="{ path: '/access-pass', query: $route.query }">Sign in with an access pass</Link>
-          </p>
-        </div>
-        <template #footer>
-          <p class="text-center text-xs text-ink/65">
-            By signing in, you agree to our <Link href="#" new-tab>terms</Link>
-            and <Link href="#" new-tab>privacy policy</Link>.
-          </p>
+        <template v-if="canUsePasskeys">
+          <Divider label="or" />
+          <Button
+            :status="passkeyStatus"
+            loading-text="Waiting for your passkey"
+            success-text="Signed in"
+            @click="signInWithPasskey"
+          >
+            <template #leading><KeyRound /></template>
+            Sign in with a passkey
+          </Button>
         </template>
-      </Card>
+        <p class="text-center text-sm">
+          <Link :as="RouterLink" :to="{ path: '/access-pass', query: $route.query }">Sign in with an access pass</Link>
+        </p>
+        <p class="text-center text-xs text-ink/65">
+          By signing in, you agree to our <Link href="#" new-tab>terms</Link>
+          and <Link href="#" new-tab>privacy policy</Link>.
+        </p>
+      </SplitCard>
     </FlowState>
   </KestonIdPage>
 </template>
