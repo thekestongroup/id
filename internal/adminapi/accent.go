@@ -44,3 +44,6 @@ func contrastWithWhite(hex string) float64 {
 	l := 0.2126*channel(1) + 0.7152*channel(3) + 0.0722*channel(5)
 	return 1.05 / (l + 0.05)
 }
+
+// AccentColour is accentColour for deploy/clients.json (`clients sync`).
+func AccentColour(in string) (string, string) { return accentColour(in) }

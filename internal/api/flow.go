@@ -40,6 +40,8 @@ type flowResponse struct {
 	MFA *mfaMethods `json:"mfa,omitempty"`
 	// step "sign-in": the email the app suggested (login_hint), to fill in.
 	LoginHint string `json:"loginHint,omitempty"`
+	// step "actions" with "terms": what to agree to, and why.
+	Legal *legalView `json:"legal,omitempty"`
 }
 
 // next works out where someone goes from here: the heart of the sign-in flow.
@@ -77,6 +79,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 			res.Step, res.Actions = "actions", actions
 			res.MFAGraceUntil = a.graceFor(ctx, cur, actions)
 			res.PasswordRules = a.rulesFor(ctx, cur, actions)
+			res.Legal = a.legalFor(ctx, cur, actions)
 		default:
 			res.Step = "account"
 		}
@@ -140,6 +143,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 		res.Step, res.Actions = "actions", actions
 		res.MFAGraceUntil = a.graceFor(ctx, cur, actions)
 		res.PasswordRules = a.rulesFor(ctx, cur, actions)
+		res.Legal = a.legalFor(ctx, cur, actions)
 		return res, 0, ""
 	}
 	// Another organisation's own app: only its users can sign in to it.

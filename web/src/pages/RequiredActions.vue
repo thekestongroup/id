@@ -22,7 +22,8 @@ import { useFlow } from '../lib/useFlow'
 
 /**
  * Required actions, after the password (and MFA, or an access pass) and
- * before the app: choose a new password (an admin asked), then set up MFA
+ * before the app: agree to the terms and privacy policy (the first time, or
+ * when one changes), choose a new password (an admin asked), then set up MFA
  * (the organisation requires it, or they signed in with an access pass).
  * One at a time; the server says what's left.
  */
@@ -36,6 +37,42 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 async function done(f: Flow) {
   if (f.step === 'actions') flow.value = f
   else await next(f)
+}
+
+// ── Agree to the terms and privacy policy ──────────────────────────────────
+// The first time, both; after that, whichever changed. The wording says which.
+
+const legal = computed(() => flow.value?.legal)
+const legalKind = computed(() => {
+  const l = legal.value
+  if (!l || l.firstTime) return 'first'
+  if (l.terms.changed && l.privacy.changed) return 'both'
+  return l.terms.changed ? 'terms' : 'privacy'
+})
+const legalDocs = computed(() => {
+  const l = legal.value
+  if (!l) return []
+  return [
+    { label: t('requiredTerms.terms'), ...l.terms },
+    { label: t('requiredTerms.privacy'), ...l.privacy },
+  ].filter((d) => legalKind.value === 'first' || d.changed)
+})
+const longDate = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+const termsStatus = ref<ButtonStatus>('idle')
+const termsError = ref<string>()
+
+async function agree() {
+  termsStatus.value = 'loading'
+  termsError.value = undefined
+  try {
+    const f = await api.requiredTerms(authRequestID.value)
+    termsStatus.value = 'idle'
+    await done(f)
+  } catch (e) {
+    termsStatus.value = 'idle'
+    termsError.value = message(e)
+  }
 }
 
 // ── Choose a new password ───────────────────────────────────────────────────
@@ -135,8 +172,28 @@ async function enable(value = code.value) {
 <template>
   <KestonIdPage :app="client">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
+      <!-- Agree to the terms and privacy policy (the first time, or a changed one). -->
+      <Card v-if="action === 'terms'">
+        <div class="flex flex-col gap-6">
+          <div class="flex flex-col gap-1">
+            <h1 tabindex="-1" class="text-xl font-bold outline-none">{{ t(`requiredTerms.${legalKind}Title`) }}</h1>
+            <p class="text-sm text-ink/65">{{ t(`requiredTerms.${legalKind}Intro`) }}</p>
+          </div>
+          <ul class="flex flex-col gap-2">
+            <li v-for="doc in legalDocs" :key="doc.url" class="flex flex-wrap items-baseline justify-between gap-x-3">
+              <Link :href="doc.url" new-tab class="font-bold">{{ doc.label }}</Link>
+              <span class="text-sm text-ink/65">{{ t('requiredTerms.updated', { date: longDate(doc.updated) }) }}</span>
+            </li>
+          </ul>
+          <p v-if="termsError" class="text-sm text-red-fg" role="alert">{{ termsError }}</p>
+          <Button variant="primary" :status="termsStatus" :loading-text="t('requiredTerms.agreeing')" @click="agree">
+            {{ t('requiredTerms.agree') }}
+          </Button>
+        </div>
+      </Card>
+
       <!-- Choose a new password. -->
-      <Card v-if="action === 'password'">
+      <Card v-else-if="action === 'password'">
         <div class="flex flex-col gap-6">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">{{ t('requiredPassword.title') }}</h1>

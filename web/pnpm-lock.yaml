@@ -12,8 +12,8 @@ importers:
         specifier: ^1.68.0
         version: 1.72.0(vue@3.5.45(typescript@6.0.3))
       '@thekestongroup/ui':
-        specifier: ^0.18.0
-        version: 0.18.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.20(vue@3.5.45(typescript@6.0.3)))(vue@3.5.45(typescript@6.0.3))
+        specifier: ^0.19.0
+        version: 0.19.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.20(vue@3.5.45(typescript@6.0.3)))(vue@3.5.45(typescript@6.0.3))
       vue:
         specifier: ^3.5.44
         version: 3.5.45(typescript@6.0.3)
@@ -355,8 +355,8 @@ packages:
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
 
-  '@thekestongroup/ui@0.18.0':
-    resolution: {integrity: sha512-i5LR3YE1rehFz5vZUErGBtfNUjbUFWEfKCL3pfol6AKLl0kB9yF5HDDm+Ii+OnlQWUyVEqMDS8+CMtVcFD6xAw==}
+  '@thekestongroup/ui@0.19.0':
+    resolution: {integrity: sha512-CGgF/PourBBMsVXBmZTuZWNvNK+Uif7Fwes3fC8nVMViy45lan3/aekSg/eTaHq3qWIgeGFRjTRFzjqs6PpClw==}
     peerDependencies:
       vue: ^3.5.0
       vue-i18n: ^11.0.0
@@ -1103,7 +1103,7 @@ snapshots:
       '@tanstack/virtual-core': 3.19.11
       vue: 3.5.45(typescript@6.0.3)
 
-  '@thekestongroup/ui@0.18.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.20(vue@3.5.45(typescript@6.0.3)))(vue@3.5.45(typescript@6.0.3))':
+  '@thekestongroup/ui@0.19.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.20(vue@3.5.45(typescript@6.0.3)))(vue@3.5.45(typescript@6.0.3))':
     dependencies:
       '@fontsource/lato': 5.3.0
       '@internationalized/date': 3.12.4

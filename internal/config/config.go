@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/thekestongroup/id/internal/clientip"
+	"github.com/thekestongroup/id/internal/legal"
 	"os"
 	"strings"
 	"time"
@@ -45,6 +46,11 @@ type Config struct {
 	// KESTON_ID_TRUSTED_PROXY: "none" (default; the client address is the
 	// TCP peer) or "cloudflare" (trust CF-Connecting-IP behind the ingress).
 	TrustedProxy clientip.Mode
+	// The current versions of The Keston Group's terms and privacy policy
+	// (package legal), which everyone must have agreed to. Empty: not asked
+	// (tests that aren't about it).
+	TermsVersion   string
+	PrivacyVersion string
 }
 
 func Load() (*Config, error) {
@@ -60,6 +66,8 @@ func Load() (*Config, error) {
 		RefreshTokenTTL: 30 * 24 * time.Hour,
 		SessionTTL:      14 * 24 * time.Hour,
 		AuthRequestTTL:  30 * time.Minute,
+		TermsVersion:    legal.TermsUpdated,
+		PrivacyVersion:  legal.PrivacyUpdated,
 	}
 	tp, ok := clientip.Parse(os.Getenv("KESTON_ID_TRUSTED_PROXY"))
 	if !ok {

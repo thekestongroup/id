@@ -18,10 +18,10 @@ import KestonIdPage from '../components/KestonIdPage.vue'
         </p>
         <p class="text-sm">
           If they give you an access pass instead,
-          <Link :as="RouterLink" to="/access-pass">sign in with your access pass</Link>.
+          <Link :as="RouterLink" :to="{ path: '/access-pass', query: $route.query }">sign in with your access pass</Link>.
         </p>
       </div>
     </Card>
-    <p class="text-center text-sm"><Link :as="RouterLink" to="/sign-in">Back to sign in</Link></p>
+    <p class="text-center text-sm"><Link :as="RouterLink" :to="{ path: '/sign-in', query: $route.query }">Back to sign in</Link></p>
   </KestonIdPage>
 </template>
