@@ -94,3 +94,82 @@ func TestLoginHintPicksTheSignedInAccount(t *testing.T) {
 		t.Fatalf("one account, hinted: %+v, want redirect", o)
 	}
 }
+
+// The app's sign-in expired just as someone picked an account: the app
+// starts a new one, and it carries on as that account without asking again.
+// Only for that app, and only once.
+func TestExpiredChoiceIsResumed(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	newClient := func() string {
+		c := &store.Client{ID: "resume-app-" + secret.Token()[:6], Name: "Test app", Publisher: "Test",
+			Verification: "none", RedirectURIs: []string{"https://app.test/auth/callback"}, RequiredScopes: []string{"openid"},
+			OptionalScopes: []string{}, PostLogoutRedirectURIs: []string{}, SkipConsent: true}
+		if err := e.st.UpsertClient(ctx, c, new(string)); err != nil {
+			t.Fatal(err)
+		}
+		return c.ID
+	}
+	app, other := newClient(), newClient()
+	request := func(clientID string) string {
+		ar, err := e.st.CreateAuthRequest(ctx, &store.AuthRequest{ClientID: clientID, RedirectURI: "https://app.test/auth/callback",
+			Scopes: []string{"openid"}, ResponseType: "code", Prompt: []string{}, AMR: []string{}}, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ar.ID
+	}
+	type out struct {
+		Step string `json:"step"`
+		User *struct {
+			Email string `json:"email"`
+		} `json:"user"`
+	}
+	flow := func(b *browser, id string) out {
+		var o out
+		if code := b.do("GET", "/flow?authRequestID="+id, nil, &o); code != 200 {
+			t.Fatalf("flow: %d", code)
+		}
+		return o
+	}
+
+	ann, bob := e.user("ann"), e.user("bob")
+	b := e.browser()
+	b.signIn(ann.Email, goodPassword, "")
+	b.signIn(bob.Email, goodPassword, "")
+	var accounts []struct {
+		ID    string `json:"id"`
+		Email string `json:"email"`
+	}
+	b.do("GET", "/accounts", nil, &accounts)
+	annID := ""
+	for _, a := range accounts {
+		if a.Email == ann.Email {
+			annID = a.ID
+		}
+	}
+
+	expired := request(app)
+	if o := flow(b, expired); o.Step != "choose" {
+		t.Fatalf("before: %+v, want choose", o)
+	}
+	if _, err := e.st.DB.Exec(ctx, `UPDATE auth_requests SET expires_at = now() - interval '1 minute' WHERE id = $1`, expired); err != nil {
+		t.Fatal(err)
+	}
+	if code := b.do("POST", "/accounts/switch", map[string]string{"id": annID, "authRequestID": expired}, nil); code != 410 {
+		t.Fatalf("switch on an expired request: %d, want 410", code)
+	}
+
+	// Another app's sign-in isn't affected (and doesn't use it up).
+	if o := flow(b, request(other)); o.Step != "choose" {
+		t.Fatalf("other app: %+v, want choose", o)
+	}
+	// The same app's new sign-in: straight on as Ann.
+	if o := flow(b, request(app)); o.Step != "redirect" || o.User == nil || o.User.Email != ann.Email {
+		t.Fatalf("same app: %+v, want redirect as ann", o)
+	}
+	// Once only.
+	if o := flow(b, request(app)); o.Step != "choose" {
+		t.Fatalf("again: %+v, want choose", o)
+	}
+}

@@ -275,6 +275,11 @@ func (a *API) respondNext(w http.ResponseWriter, r *http.Request, cur *current, 
 			return
 		}
 		if msg == expiredMessage {
+			// They'd just picked or signed in to an account (a POST): when the
+			// app sends them back, carry on as it rather than asking again.
+			if r.Method == http.MethodPost && cur != nil {
+				a.rememberChoice(w, r, cur, authRequestID)
+			}
 			a.writeExpired(w, r, authRequestID)
 			return
 		}
@@ -290,8 +295,46 @@ func (a *API) flow(w http.ResponseWriter, r *http.Request) {
 	cur := a.current(r)
 	if c := a.useHintedAccount(w, r, authRequestID); c != nil {
 		cur = c
+	} else {
+		a.resumeChoice(w, r, cur, authRequestID)
 	}
 	a.respondNext(w, r, cur, authRequestID)
+}
+
+// resumeCookie: "<session ID> <client ID>", for a few minutes after an app's
+// sign-in expired just as someone chose an account (or signed in) for it.
+const resumeCookie = "keston_id_resume"
+
+// rememberChoice: the sign-in request expired as they acted on it. The app
+// starts a new one (restart); resumeChoice then carries on as the same
+// account without asking which again.
+func (a *API) rememberChoice(w http.ResponseWriter, r *http.Request, cur *current, authRequestID string) {
+	clientID, _, err := a.store.ExpiredAuthRequestApp(r.Context(), authRequestID)
+	if err != nil {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: resumeCookie, Value: cur.session.ID + " " + clientID, Path: "/api/", HttpOnly: true,
+		Secure: a.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode, MaxAge: 300})
+}
+
+// resumeChoice: the app's new sign-in after rememberChoice. If it's the same
+// app and that account is still the active one, it counts as chosen. Used
+// once, then forgotten.
+func (a *API) resumeChoice(w http.ResponseWriter, r *http.Request, cur *current, authRequestID string) {
+	c, err := r.Cookie(resumeCookie)
+	if err != nil || authRequestID == "" {
+		return
+	}
+	ar, err := a.store.AuthRequestByID(r.Context(), authRequestID)
+	sessionID, clientID, _ := strings.Cut(c.Value, " ")
+	if err != nil || ar.ClientID != clientID {
+		return // Another app's sign-in: leave it for the right one.
+	}
+	http.SetCookie(w, &http.Cookie{Name: resumeCookie, Value: "", Path: "/api/", HttpOnly: true,
+		Secure: a.cfg.SecureCookies(), SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	if !ar.AccountChosen && !slices.Contains(ar.Prompt, "select_account") && cur != nil && cur.session.ID == sessionID {
+		_ = a.store.ChooseAccount(r.Context(), ar.ID)
+	}
 }
 
 // useHintedAccount: when an app suggests an account (login_hint, e.g. the
