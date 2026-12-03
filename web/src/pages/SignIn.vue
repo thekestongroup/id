@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowLeft, KeyRound, Lock, Mail } from '@lucide/vue'
-import { Button, type ButtonStatus, Input, InputPassword, Link } from '@thekestongroup/ui'
+import { KeyRound, Lock, Mail } from '@lucide/vue'
+import { Button, type ButtonStatus, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import FlowState from '../components/FlowState.vue'
@@ -88,13 +88,6 @@ async function signInWithPasskey() {
 }
 
 onMounted(waitForAutofill)
-
-// Accounts already signed in to this browser (e.g. they came here with "Use
-// a different account"): a link back to choosing one of them.
-const signedInCount = ref(0)
-onMounted(async () => {
-  signedInCount.value = (await api.accounts().catch(() => [])).length
-})
 onBeforeUnmount(() => autofill?.abort())
 </script>
 
@@ -103,12 +96,6 @@ onBeforeUnmount(() => autofill?.abort())
   <KestonIdPage :app="client" :wide="!flowError">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <SplitCard :client="client" title="Sign in" intro="with your Keston account">
-        <template v-if="signedInCount" #top>
-          <Link :as="RouterLink" :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }" class="inline-flex items-center gap-1">
-            <ArrowLeft class="size-4" aria-hidden="true" />
-            Use a signed-in account
-          </Link>
-        </template>
         <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
           <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
             <template #leading><Mail /></template>
@@ -132,7 +119,8 @@ onBeforeUnmount(() => autofill?.abort())
           </Button>
         </form>
 
-        <template v-if="canUsePasskeys" #aside>
+        <template v-if="canUsePasskeys">
+          <Divider label="or" />
           <Button
             :status="passkeyStatus"
             loading-text="Waiting for your passkey"
