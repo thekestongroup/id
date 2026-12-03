@@ -106,7 +106,7 @@ onBeforeUnmount(() => autofill?.abort())
         <template v-if="signedInCount" #top>
           <Link :as="RouterLink" :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }" class="inline-flex items-center gap-1">
             <Users class="size-4" aria-hidden="true" />
-            Choose an account
+            Use a signed-in account
           </Link>
         </template>
         <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
