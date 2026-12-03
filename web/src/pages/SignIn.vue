@@ -14,7 +14,8 @@ import { useFlow } from '../lib/useFlow'
  * Signing in: the wide two-column card (SplitCard), like Choose an account.
  * The app's logo, "Sign in" and "to continue to <app>" on the left (without
  * an app, signing in to Keston ID itself, the Keston ID mark); email and
- * password, passkeys, access passes and the terms on the right.
+ * password, passkeys and the terms on the right. (Access passes are reached
+ * from Forgot password?, as an admin gives one when someone's locked out.)
  */
 const { authRequestID, flow, client, error: flowError, refused, loading, next } = useFlow('sign-in')
 
@@ -106,7 +107,7 @@ onBeforeUnmount(() => autofill?.abort())
           >
             <template #leading><Lock /></template>
             <template #label-trailing>
-              <Link :as="RouterLink" to="/forgot-password" class="text-ink/65">Forgot password?</Link>
+              <Link :as="RouterLink" :to="{ path: '/forgot-password', query: $route.query }" class="text-ink/65">Forgot password?</Link>
             </template>
           </InputPassword>
           <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
@@ -127,9 +128,6 @@ onBeforeUnmount(() => autofill?.abort())
             Sign in with a passkey
           </Button>
         </template>
-        <p class="text-center text-sm">
-          <Link :as="RouterLink" :to="{ path: '/access-pass', query: $route.query }">Sign in with an access pass</Link>
-        </p>
         <p class="text-center text-xs text-ink/65">
           By signing in, you agree to our <Link href="#" new-tab>terms</Link>
           and <Link href="#" new-tab>privacy policy</Link>.
