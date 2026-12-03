@@ -15,7 +15,8 @@ import { api, type Notification } from '../../lib/api'
 import { footer } from '../../lib/footer'
 import { invitations, loadInvitations } from '../../lib/guests'
 import { me, signOut } from '../../lib/session'
-import BrandMark from '../../components/BrandMark.vue'
+import idLogo from '../../assets/brand/id-logo.svg'
+import idLogoWhite from '../../assets/brand/id-mono-white.svg'
 
 const { t } = useI18n()
 
@@ -101,11 +102,11 @@ const nav = computed<SidebarSection[]>(() => [
     :link-component="RouterLink"
     :footer="footer"
     :launcher="{ current: 'id' }"
+    :header="{ logo: { light: idLogo, dark: idLogoWhite } }"
     @account-settings="router.push('/account')"
     @switch-account="router.push('/choose-account')"
     @log-out="signOut(router)"
   >
-    <template #header-leading><BrandMark brand="id" class="size-7" /></template>
     <template #header-trailing>
       <NotificationPane :notifications="notifications" />
     </template>
