@@ -88,6 +88,13 @@ async function signInWithPasskey() {
 }
 
 onMounted(waitForAutofill)
+
+// Accounts already signed in to this browser (e.g. they came here with "Use
+// a different account"): a link back to choosing one of them.
+const signedInCount = ref(0)
+onMounted(async () => {
+  signedInCount.value = (await api.accounts().catch(() => [])).length
+})
 onBeforeUnmount(() => autofill?.abort())
 </script>
 
@@ -131,6 +138,11 @@ onBeforeUnmount(() => autofill?.abort())
             Sign in with a passkey
           </Button>
         </template>
+        <p v-if="signedInCount" class="text-center text-sm">
+          <Link :as="RouterLink" :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }">
+            Choose a signed-in account
+          </Link>
+        </p>
       </SplitCard>
     </FlowState>
   </KestonIdPage>
