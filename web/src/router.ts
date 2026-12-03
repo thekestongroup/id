@@ -1,6 +1,7 @@
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { loadMe } from './lib/session'
+import { api } from './lib/api'
+import { loadMe, me } from './lib/session'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -60,6 +61,22 @@ export const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  // ?login_hint=email (e.g. from another Keston app's launcher): if that
+  // account is signed in to this browser, use it, then drop the hint.
+  const hint = typeof to.query.login_hint === 'string' ? to.query.login_hint.trim().toLowerCase() : ''
+  if (hint) {
+    const { login_hint: _, ...query } = to.query
+    try {
+      const account = (await api.accounts()).find((a) => a.email.toLowerCase() === hint)
+      if (account && !account.active) {
+        await api.switchAccount(account.id)
+        me.value = undefined
+      }
+    } catch {
+      // Not signed in, or offline: carry on as before.
+    }
+    return { ...to, query }
+  }
   if (to.meta.requiresAuth && !(await loadMe())) return '/sign-in'
 })
 

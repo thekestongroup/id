@@ -38,6 +38,8 @@ type flowResponse struct {
 	PasswordRules []policy.Rule `json:"passwordRules,omitempty"`
 	// At the MFA step: the ways this account can do it.
 	MFA *mfaMethods `json:"mfa,omitempty"`
+	// step "sign-in": the email the app suggested (login_hint), to fill in.
+	LoginHint string `json:"loginHint,omitempty"`
 }
 
 // next works out where someone goes from here: the heart of the sign-in flow.
@@ -112,11 +114,15 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 			return res, 0, ""
 		}
 		res.Step = "sign-in"
+		res.LoginHint = ar.LoginHint
 		return res, 0, ""
 	}
-	// Several accounts signed in (or the app asks): which one?
+	// Several accounts signed in (or the app asks, or it suggested an account
+	// that isn't this one): which one? A suggested account that's signed in
+	// was chosen already (flow).
 	if !ar.AccountChosen && !promptNone &&
-		(slices.Contains(ar.Prompt, "select_account") || len(a.signedIn(r)) > 1) {
+		(slices.Contains(ar.Prompt, "select_account") || len(a.signedIn(r)) > 1 ||
+			(ar.LoginHint != "" && !strings.EqualFold(cur.user.Email, ar.LoginHint))) {
 		res.Step = "choose"
 		return res, 0, ""
 	}
@@ -280,7 +286,42 @@ func (a *API) respondNext(w http.ResponseWriter, r *http.Request, cur *current, 
 
 // GET /api/flow?authRequestID=…: what the web UI should show now.
 func (a *API) flow(w http.ResponseWriter, r *http.Request) {
-	a.respondNext(w, r, a.current(r), r.URL.Query().Get("authRequestID"))
+	authRequestID := r.URL.Query().Get("authRequestID")
+	cur := a.current(r)
+	if c := a.useHintedAccount(w, r, authRequestID); c != nil {
+		cur = c
+	}
+	a.respondNext(w, r, cur, authRequestID)
+}
+
+// useHintedAccount: when an app suggests an account (login_hint, e.g. the
+// one you're using in the Keston app you came from) and it's signed in to
+// this browser, carry on as it without asking which account. It becomes the
+// active account. Not when the app asks to choose (prompt=select_account).
+func (a *API) useHintedAccount(w http.ResponseWriter, r *http.Request, authRequestID string) *current {
+	if authRequestID == "" {
+		return nil
+	}
+	ar, err := a.store.AuthRequestByID(r.Context(), authRequestID)
+	if err != nil || ar.LoginHint == "" || ar.AccountChosen || slices.Contains(ar.Prompt, "select_account") {
+		return nil
+	}
+	all := a.signedIn(r)
+	for i, c := range all {
+		if !strings.EqualFold(c.user.Email, strings.TrimSpace(ar.LoginHint)) {
+			continue
+		}
+		tokens := []string{c.token}
+		for j, other := range all {
+			if j != i {
+				tokens = append(tokens, other.token)
+			}
+		}
+		a.writeTokens(w, tokens)
+		_ = a.store.ChooseAccount(r.Context(), ar.ID)
+		return c
+	}
+	return nil
 }
 
 // POST /api/sign-in

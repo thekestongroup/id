@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { KeyRound, Lock, Mail } from '@lucide/vue'
 import { Button, type ButtonStatus, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import FlowState from '../components/FlowState.vue'
 import KestonIdPage from '../components/KestonIdPage.vue'
@@ -16,9 +16,17 @@ import { useFlow } from '../lib/useFlow'
  * an app, signing in to Keston ID itself, the Keston ID mark); email and
  * password, passkeys, access passes and the terms on the right.
  */
-const { authRequestID, client, error: flowError, refused, loading, next } = useFlow('sign-in')
+const { authRequestID, flow, client, error: flowError, refused, loading, next } = useFlow('sign-in')
 
 const form = reactive({ email: '', password: '' })
+// The email the app suggested (e.g. the account you were using in the Keston
+// app you came from), unless they've started typing one.
+watch(
+  () => flow.value?.loginHint,
+  (hint) => {
+    if (hint && !form.email) form.email = hint
+  }
+)
 const errors = reactive<{ email?: string; password?: string; form?: string }>({})
 const status = ref<ButtonStatus>('idle')
 
