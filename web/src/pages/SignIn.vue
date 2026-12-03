@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { KeyRound, Lock, Mail } from '@lucide/vue'
+import { ArrowLeft, KeyRound, Lock, Mail } from '@lucide/vue'
 import { Button, type ButtonStatus, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -89,49 +89,70 @@ async function signInWithPasskey() {
 
 onMounted(waitForAutofill)
 onBeforeUnmount(() => autofill?.abort())
+
+// Accounts already signed in to this browser (e.g. they came here with "Use
+// a different account"): a link back to choosing one of them.
+const signedInCount = ref(0)
+onMounted(async () => {
+  signedInCount.value = (await api.accounts().catch(() => [])).length
+})
 </script>
 
 <template>
   <!-- Wide like Choose an account; a narrow card if it can't go on. -->
   <KestonIdPage :app="client" :wide="!flowError">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
-      <SplitCard :client="client" title="Sign in" intro="with your Keston account">
-        <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
-          <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
-            <template #leading><Mail /></template>
-          </Input>
-          <!-- Forgot password? shows by the label but is reached by Tab after
-               the field, so people typing their password aren't sent to it. -->
-          <InputPassword
-            v-model="form.password"
-            label="Password"
-            autocomplete="current-password"
-            :error-text="errors.password"
+      <!-- Back to the signed-in accounts: above the card, like a back link
+           (on phones, at the top of the page, in line with the content). -->
+      <div class="flex flex-col gap-4 max-sm:gap-0">
+        <p v-if="signedInCount" class="text-sm max-sm:px-6 max-sm:pt-6">
+          <Link
+            :as="RouterLink"
+            :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }"
+            class="inline-flex items-center gap-1"
           >
-            <template #leading><Lock /></template>
-            <template #label-trailing>
-              <Link :as="RouterLink" :to="{ path: '/forgot-password', query: $route.query }" class="text-ink/65">Forgot password?</Link>
-            </template>
-          </InputPassword>
-          <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
-          <Button type="submit" variant="primary" :status="status" loading-text="Signing in" success-text="Signed in">
-            Sign in
-          </Button>
-        </form>
+            <ArrowLeft class="size-4" aria-hidden="true" />
+            Use a signed-in account
+          </Link>
+        </p>
+        <SplitCard :client="client" title="Sign in" intro="with your Keston account">
+          <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
+            <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
+              <template #leading><Mail /></template>
+            </Input>
+            <!-- Forgot password? shows by the label but is reached by Tab after
+                 the field, so people typing their password aren't sent to it. -->
+            <InputPassword
+              v-model="form.password"
+              label="Password"
+              autocomplete="current-password"
+              :error-text="errors.password"
+            >
+              <template #leading><Lock /></template>
+              <template #label-trailing>
+                <Link :as="RouterLink" :to="{ path: '/forgot-password', query: $route.query }" class="text-ink/65">Forgot password?</Link>
+              </template>
+            </InputPassword>
+            <p v-if="errors.form" class="text-sm text-red-fg" role="alert">{{ errors.form }}</p>
+            <Button type="submit" variant="primary" :status="status" loading-text="Signing in" success-text="Signed in">
+              Sign in
+            </Button>
+          </form>
 
-        <template v-if="canUsePasskeys">
-          <Divider label="or" />
-          <Button
-            :status="passkeyStatus"
-            loading-text="Waiting for your passkey"
-            success-text="Signed in"
-            @click="signInWithPasskey"
-          >
-            <template #leading><KeyRound /></template>
-            Sign in with a passkey
-          </Button>
-        </template>
-      </SplitCard>
+          <template v-if="canUsePasskeys">
+            <Divider label="or" />
+            <Button
+              :status="passkeyStatus"
+              loading-text="Waiting for your passkey"
+              success-text="Signed in"
+              @click="signInWithPasskey"
+            >
+              <template #leading><KeyRound /></template>
+              Sign in with a passkey
+            </Button>
+          </template>
+        </SplitCard>
+      </div>
     </FlowState>
   </KestonIdPage>
 </template>
