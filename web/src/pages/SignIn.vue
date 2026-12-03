@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { KeyRound, Lock, Mail } from '@lucide/vue'
-import { Button, type ButtonStatus, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
+import { ArrowLeft, KeyRound, Lock, Mail } from '@lucide/vue'
+import { Button, type ButtonStatus, Input, InputPassword, Link } from '@thekestongroup/ui'
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import FlowState from '../components/FlowState.vue'
@@ -103,6 +103,12 @@ onBeforeUnmount(() => autofill?.abort())
   <KestonIdPage :app="client" :wide="!flowError">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <SplitCard :client="client" title="Sign in" intro="with your Keston account">
+        <template v-if="signedInCount" #top>
+          <Link :as="RouterLink" :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }" class="inline-flex items-center gap-1">
+            <ArrowLeft class="size-4" aria-hidden="true" />
+            Signed-in accounts
+          </Link>
+        </template>
         <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
           <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
             <template #leading><Mail /></template>
@@ -126,8 +132,7 @@ onBeforeUnmount(() => autofill?.abort())
           </Button>
         </form>
 
-        <template v-if="canUsePasskeys">
-          <Divider label="or" />
+        <template v-if="canUsePasskeys" #aside>
           <Button
             :status="passkeyStatus"
             loading-text="Waiting for your passkey"
@@ -138,11 +143,6 @@ onBeforeUnmount(() => autofill?.abort())
             Sign in with a passkey
           </Button>
         </template>
-        <p v-if="signedInCount" class="text-center text-sm">
-          <Link :as="RouterLink" :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }">
-            Choose a signed-in account
-          </Link>
-        </p>
       </SplitCard>
     </FlowState>
   </KestonIdPage>

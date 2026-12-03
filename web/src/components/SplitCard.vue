@@ -13,6 +13,11 @@ import BrandMark from './BrandMark.vue'
  * verification line. Right (default slot): the form or list. One column on
  * narrow screens. Footer: "Sign in with Keston ID", and the app's privacy and
  * terms links. Full screen on phones, without the card.
+ *
+ * Slots: `top`, a small link above the logo (e.g. back to the signed-in
+ * accounts); `aside`, at the bottom of the left column on wide screens (so
+ * the card isn't taller than it needs to be) and under the right column on
+ * phones.
  */
 defineProps<{
   client?: ClientView
@@ -28,9 +33,10 @@ defineProps<{
        behind it is the same colour (KestonIdPage), so it fills the screen. -->
   <Card padding="none" class="max-sm:rounded-none max-sm:border-0 max-sm:shadow-none">
     <!-- Generous padding: 24px on phones, 40px from tablet up. -->
-    <div class="grid gap-8 p-6 sm:p-10 md:grid-cols-[2fr_3fr] md:gap-12">
+    <div class="grid gap-8 p-6 sm:p-10 md:grid-cols-[2fr_3fr] md:grid-rows-[auto_1fr] md:gap-x-12">
       <!-- Left: the app, and what this page is for. -->
       <div class="flex flex-col items-start gap-5">
+        <div v-if="$slots.top" class="text-sm"><slot name="top" /></div>
         <template v-if="client">
           <img
             v-if="client.logoUrl"
@@ -57,8 +63,13 @@ defineProps<{
       </div>
 
       <!-- Right: what you do on this page. -->
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-4 md:col-start-2 md:row-span-2 md:row-start-1">
         <slot />
+      </div>
+
+      <!-- Bottom left on wide screens, last on phones. -->
+      <div v-if="$slots.aside" class="flex flex-col gap-4 md:col-start-1 md:row-start-2 md:self-end">
+        <slot name="aside" />
       </div>
     </div>
 
