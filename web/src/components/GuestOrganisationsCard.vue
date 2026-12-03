@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Building2 } from '@lucide/vue'
-import { Badge, Button, type ButtonStatus, Card, Slideover, useNotifications } from '@thekestongroup/ui'
+import { Badge, Button, type ButtonStatus, Card, ConfirmDialog, useNotifications } from '@thekestongroup/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type Guest } from '../lib/api'
@@ -91,14 +91,13 @@ async function answer(g: Guest, accept: boolean) {
     </template>
   </Card>
 
-  <Slideover
+  <ConfirmDialog
     v-model:open="leavingOpen"
     :title="t('guests.card.leaveTitle', { name: leaving?.organisationName ?? '' })"
     :description="t('guests.card.leaveDescription', { name: leaving?.organisationName ?? '' })"
-  >
-    <template #footer="{ close }">
-      <Button :disabled="status !== 'idle'" @click="close">{{ t('guests.card.cancel') }}</Button>
-      <Button variant="danger" :status="status" @click="leave">{{ t('guests.card.leaveConfirm') }}</Button>
-    </template>
-  </Slideover>
+    :confirm-label="t('guests.card.leaveConfirm')"
+    danger
+    :status="status"
+    @confirm="leave"
+  />
 </template>

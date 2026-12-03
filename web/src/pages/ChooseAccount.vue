@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { LogOut, UserPlus } from '@lucide/vue'
-import { ActionList, type ActionListItem, Avatar, Badge, Button, Card, Divider, Spinner } from '@thekestongroup/ui'
+import { ActionList, type ActionListItem, Avatar, Badge, Button, Spinner } from '@thekestongroup/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AppName from '../components/AppName.vue'
 import KestonIdPage from '../components/KestonIdPage.vue'
+import SplitCard from '../components/SplitCard.vue'
 import { api, type ClientView, type SignedInAccount } from '../lib/api'
 import { follow, signOut } from '../lib/session'
 
 /**
  * Choose an account: every account signed in to this browser (even just
- * one), "Use a different account", and "Sign out of all accounts". During an
+ * one), then "Use another account", and "Sign out of all accounts". During an
  * app's sign-in (?authRequestID), choosing one carries on to the app.
+ *
+ * The wide two-column card (SplitCard), like Sign in: the app on the left;
+ * the accounts and what else you can do on the right.
  */
 const route = useRoute()
 const router = useRouter()
@@ -32,13 +35,13 @@ onMounted(async () => {
   client.value = flow?.client
 })
 
-// One row per account; "Needs a code" joins the email on the second line.
+// One row per account.
 const byId = (id: string) => accounts.value?.find((a) => a.id === id)
 const accountItems = computed<ActionListItem[]>(() =>
   (accounts.value ?? []).map((account) => ({
     key: account.id,
     label: account.name,
-    description: account.needsMfa ? `${account.email} · Needs a code to finish signing in` : account.email,
+    description: account.email,
     disabled: !!choosing.value && choosing.value !== account.id,
     loading: choosing.value === account.id
   }))
@@ -61,41 +64,30 @@ function useAnother() {
 </script>
 
 <template>
-  <KestonIdPage :app="client">
+  <KestonIdPage :app="client" wide>
     <div v-if="!accounts" class="flex justify-center py-12"><Spinner label="Loading" /></div>
-    <Card v-else>
-      <div class="flex flex-col gap-6">
-        <div class="flex flex-col gap-1 text-center">
-          <h1 tabindex="-1" class="text-xl font-bold outline-none">Choose an account</h1>
-          <p v-if="client" class="flex flex-wrap items-center justify-center gap-1 text-base">
-            to continue to <AppName :client="client" as="h2" heading-class="text-base font-bold" />
-          </p>
-          <p v-else class="text-base">Signed in to this browser</p>
-        </div>
+    <SplitCard v-else :client="client" title="Choose an account" intro="Signed in to this browser">
+      <ActionList label="Signed-in accounts" :items="accountItems" @select="(item) => choose(byId(item.key!)!)">
+        <template #leading="{ item }">
+          <Avatar :user="{ name: item.label, avatar: byId(item.key!)?.avatar }" size="md" decorative />
+        </template>
+        <template #badges="{ item }">
+          <Badge v-if="byId(item.key!)?.active && !client" size="sm" color="green">Using now</Badge>
+        </template>
+      </ActionList>
 
-        <ActionList label="Signed-in accounts" :items="accountItems" @select="(item) => choose(byId(item.key!)!)">
-          <template #leading="{ item }">
-            <Avatar :user="{ name: item.label, avatar: byId(item.key!)?.avatar }" size="md" decorative />
-          </template>
-          <template #badges="{ item }">
-            <Badge v-if="byId(item.key!)?.active && !client" size="sm" color="green">Using now</Badge>
-          </template>
-        </ActionList>
+      <p v-if="error" class="text-sm text-red-fg" role="alert">{{ error }}</p>
 
-        <p v-if="error" class="text-sm text-red-fg" role="alert">{{ error }}</p>
-
-        <div class="flex flex-col gap-2">
-          <Button @click="useAnother">
-            <template #leading><UserPlus /></template>
-            Use a different account
-          </Button>
-          <Divider />
-          <Button variant="ghost" @click="signOut(router, true)">
-            <template #leading><LogOut /></template>
-            Sign out of all accounts
-          </Button>
-        </div>
+      <div class="flex flex-col gap-2">
+        <Button :disabled="!!choosing" @click="useAnother">
+          <template #leading><UserPlus /></template>
+          Use a different account
+        </Button>
+        <Button variant="ghost" @click="signOut(router, true)">
+          <template #leading><LogOut /></template>
+          Sign out of all accounts
+        </Button>
       </div>
-    </Card>
+    </SplitCard>
   </KestonIdPage>
 </template>

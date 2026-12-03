@@ -10,11 +10,18 @@ import BrandMark from './BrandMark.vue'
  * the branding above the card. From Keston UI's "Examples/Keston ID" stories.
  *
  * Signing in to an app (`app`): that app's logo at the top (its initials if
- * it has none) and its accent colour on the buttons, so people can see where
- * they're going. The card names the app. Keston ID's own pages: the Keston ID
- * mark and name. (Organisations' own logos come later.)
+ * it has none) with its name beside it, outside the card, and its accent
+ * colour on the buttons, so people can see where they're going. Keston ID's
+ * own pages: the Keston ID mark and name. (Organisations' logos come later.)
  */
-const props = defineProps<{ app?: ClientView }>()
+const props = defineProps<{
+  app?: ClientView
+  /**
+   * A wide, two-column card that carries its own branding (Choose an
+   * account): no branding above it, and room for the card to spread out.
+   */
+  wide?: boolean
+}>()
 
 // The app's accent replaces Keston's colour for fills on this page: primary
 // buttons, avatars, ticked boxes. Accent colours are only accepted when white
@@ -23,19 +30,25 @@ const accent = computed(() => (props.app?.accentColor ? { '--color-primary': pro
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-background text-ink" :style="accent">
-    <div class="flex flex-1 flex-col items-center px-4 py-12">
-      <main class="flex w-full max-w-100 flex-col gap-6">
-        <!-- The app's logo: decorative, as the card says the app's name. -->
-        <div v-if="app" class="flex justify-center">
+  <!-- Wide pages on phones: no card, the page is the card's colour edge to
+       edge (SplitCard drops its border), like Google's sign-in. -->
+  <div :class="['flex min-h-screen flex-col bg-background text-ink', wide && 'max-sm:bg-surface']" :style="accent">
+    <!-- Wide cards sit in the middle of the screen; narrow ones near the top. -->
+    <div :class="['flex flex-1 flex-col items-center px-4 py-12', wide && 'justify-center max-sm:justify-start max-sm:p-0']">
+      <main :class="['flex w-full flex-col gap-6', wide ? 'max-w-3xl' : 'max-w-100']">
+        <!-- The app's branding: its logo (decorative) and name. The card has the
+             name again as its heading, with the verification mark. -->
+        <template v-if="wide" />
+        <div v-else-if="app" class="flex items-center justify-center gap-3">
           <img
             v-if="app.logoUrl"
             :src="app.logoUrl"
             alt=""
             referrerpolicy="no-referrer"
-            class="size-14 rounded-lg object-contain"
+            class="size-10 rounded-md object-contain"
           />
-          <Avatar v-else :user="{ name: app.name }" size="lg" decorative />
+          <Avatar v-else :user="{ name: app.name }" size="md" decorative />
+          <span class="text-xl font-bold">{{ app.name }}</span>
         </div>
         <div v-else class="flex items-center justify-center gap-3">
           <BrandMark brand="id" class="size-10" />
