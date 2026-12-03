@@ -16,7 +16,6 @@ import { footer } from '../../lib/footer'
 import { invitations, loadInvitations } from '../../lib/guests'
 import { me, signOut } from '../../lib/session'
 import idLogo from '../../assets/brand/id-logo.svg'
-import idLogoWhite from '../../assets/brand/id-mono-white.svg'
 
 const { t } = useI18n()
 
@@ -102,7 +101,7 @@ const nav = computed<SidebarSection[]>(() => [
     :link-component="RouterLink"
     :footer="footer"
     :launcher="{ current: 'id' }"
-    :header="{ logo: { light: idLogo, dark: idLogoWhite } }"
+    :header="{ logo: idLogo }"
     @account-settings="router.push('/account')"
     @switch-account="router.push('/choose-account')"
     @log-out="signOut(router)"
