@@ -14,7 +14,14 @@ import BrandMark from './BrandMark.vue'
  * colour on the buttons, so people can see where they're going. Keston ID's
  * own pages: the Keston ID mark and name. (Organisations' logos come later.)
  */
-const props = defineProps<{ app?: ClientView }>()
+const props = defineProps<{
+  app?: ClientView
+  /**
+   * A wide, two-column card that carries its own branding (Choose an
+   * account): no branding above it, and room for the card to spread out.
+   */
+  wide?: boolean
+}>()
 
 // The app's accent replaces Keston's colour for fills on this page: primary
 // buttons, avatars, ticked boxes. Accent colours are only accepted when white
@@ -24,11 +31,13 @@ const accent = computed(() => (props.app?.accentColor ? { '--color-primary': pro
 
 <template>
   <div class="flex min-h-screen flex-col bg-background text-ink" :style="accent">
-    <div class="flex flex-1 flex-col items-center px-4 py-12">
-      <main class="flex w-full max-w-100 flex-col gap-6">
+    <!-- Wide cards sit in the middle of the screen; narrow ones near the top. -->
+    <div :class="['flex flex-1 flex-col items-center px-4 py-12', wide && 'justify-center']">
+      <main :class="['flex w-full flex-col gap-6', wide ? 'max-w-3xl' : 'max-w-100']">
         <!-- The app's branding: its logo (decorative) and name. The card has the
              name again as its heading, with the verification mark. -->
-        <div v-if="app" class="flex items-center justify-center gap-3">
+        <template v-if="wide" />
+        <div v-else-if="app" class="flex items-center justify-center gap-3">
           <img
             v-if="app.logoUrl"
             :src="app.logoUrl"
