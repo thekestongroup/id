@@ -12,7 +12,7 @@ import BrandMark from './BrandMark.vue'
  * without an app), the page's heading, "to continue to <app>" and the
  * verification line. Right (default slot): the form or list. One column on
  * narrow screens. Footer: "Sign in with Keston ID", and the app's privacy and
- * terms links.
+ * terms links. Full screen on phones, without the card.
  */
 defineProps<{
   client?: ClientView
@@ -24,7 +24,9 @@ defineProps<{
 </script>
 
 <template>
-  <Card padding="none">
+  <!-- On phones it isn't a card: no border, corners or shadow, and the page
+       behind it is the same colour (KestonIdPage), so it fills the screen. -->
+  <Card padding="none" class="max-sm:rounded-none max-sm:border-0 max-sm:shadow-none">
     <!-- Generous padding: 24px on phones, 40px from tablet up. -->
     <div class="grid gap-8 p-6 sm:p-10 md:grid-cols-[2fr_3fr] md:gap-12">
       <!-- Left: the app, and what this page is for. -->

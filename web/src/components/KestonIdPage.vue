@@ -30,9 +30,11 @@ const accent = computed(() => (props.app?.accentColor ? { '--color-primary': pro
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-background text-ink" :style="accent">
+  <!-- Wide pages on phones: no card, the page is the card's colour edge to
+       edge (SplitCard drops its border), like Google's sign-in. -->
+  <div :class="['flex min-h-screen flex-col bg-background text-ink', wide && 'max-sm:bg-surface']" :style="accent">
     <!-- Wide cards sit in the middle of the screen; narrow ones near the top. -->
-    <div :class="['flex flex-1 flex-col items-center px-4 py-12', wide && 'justify-center']">
+    <div :class="['flex flex-1 flex-col items-center px-4 py-12', wide && 'justify-center max-sm:justify-start max-sm:p-0']">
       <main :class="['flex w-full flex-col gap-6', wide ? 'max-w-3xl' : 'max-w-100']">
         <!-- The app's branding: its logo (decorative) and name. The card has the
              name again as its heading, with the verification mark. -->
