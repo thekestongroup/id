@@ -82,17 +82,17 @@ func (s *Store) ClientByID(ctx context.Context, id string) (*Client, error) {
 func (s *Store) UpsertClient(ctx context.Context, c *Client, secretHash *string) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO clients (id, name, publisher, verification, secret_hash, redirect_uris,
 			post_logout_redirect_uris, required_scopes, optional_scopes, skip_consent, backchannel_logout_uri,
-			privacy_url, terms_url, dev_mode, builtin, description, managed_by)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, 'deployment')
+			privacy_url, terms_url, dev_mode, builtin, description, logo_url, accent_color, managed_by)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, $18, $19, 'deployment')
 		ON CONFLICT (id) DO UPDATE SET name = $2, publisher = $3, verification = $4,
 			secret_hash = CASE WHEN $15 THEN nullif($5, '') ELSE clients.secret_hash END,
 			redirect_uris = $6, post_logout_redirect_uris = $7, required_scopes = $8, optional_scopes = $9,
 			skip_consent = $10, backchannel_logout_uri = $11, privacy_url = $12, terms_url = $13, dev_mode = $14,
-			builtin = $16, description = $17
+			builtin = $16, description = $17, logo_url = $18, accent_color = $19
 		WHERE clients.managed_by = 'deployment' AND clients.organisation_id IS NULL`,
 		c.ID, c.Name, c.Publisher, c.Verification, deref(secretHash), c.RedirectURIs, c.PostLogoutRedirectURIs,
 		c.RequiredScopes, c.OptionalScopes, c.SkipConsent, c.BackchannelLogoutURI, c.PrivacyURL, c.TermsURL,
-		c.DevMode, secretHash != nil, c.Builtin, c.Description)
+		c.DevMode, secretHash != nil, c.Builtin, c.Description, c.LogoURL, c.AccentColor)
 	return err
 }
 

@@ -18,7 +18,9 @@
     "optionalScopes": [],
     "skipConsent": true,
     "privacyUrl": "",
-    "termsUrl": ""
+    "termsUrl": "",
+    "logoUrl": "https://admin.keston.co/brand/admin-app-icon.svg",
+    "accentColor": "#6B3FE0"
   },
   {
     "id": "learn",

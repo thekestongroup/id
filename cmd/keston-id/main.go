@@ -213,6 +213,16 @@ func syncClients(ctx context.Context, st *store.Store, file string) error {
 		if c.Verification == "" {
 			c.Verification = "none"
 		}
+		// The sign-in pages show the logo (https only) and use the accent
+		// colour for buttons with white text, as in Keston Admin.
+		if c.LogoURL != "" && !strings.HasPrefix(c.LogoURL, "https://") {
+			return fmt.Errorf("client %q: logoUrl must start with https://", c.ID)
+		}
+		colour, problem := adminapi.AccentColour(c.AccentColor)
+		if problem != "" {
+			return fmt.Errorf("client %q: accentColor: %s", c.ID, problem)
+		}
+		c.AccentColor = colour
 		for _, list := range []*[]string{&c.PostLogoutRedirectURIs, &c.RequiredScopes, &c.OptionalScopes} {
 			if *list == nil {
 				*list = []string{}
