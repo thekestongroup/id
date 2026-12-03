@@ -35,14 +35,13 @@ onMounted(async () => {
   client.value = flow?.client
 })
 
-// One row per account. Half-signed-in accounts say so at the top right.
+// One row per account.
 const byId = (id: string) => accounts.value?.find((a) => a.id === id)
 const accountItems = computed<ActionListItem[]>(() =>
   (accounts.value ?? []).map((account) => ({
     key: account.id,
     label: account.name,
     description: account.email,
-    note: account.needsMfa ? 'Needs a code' : undefined,
     disabled: !!choosing.value && choosing.value !== account.id,
     loading: choosing.value === account.id
   }))
