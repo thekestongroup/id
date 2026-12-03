@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, KeyRound, Lock, Mail } from '@lucide/vue'
+import { KeyRound, Lock, Mail, Users } from '@lucide/vue'
 import { Button, type ButtonStatus, Input, InputPassword, Link } from '@thekestongroup/ui'
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -105,8 +105,8 @@ onBeforeUnmount(() => autofill?.abort())
       <SplitCard :client="client" title="Sign in" intro="with your Keston account">
         <template v-if="signedInCount" #top>
           <Link :as="RouterLink" :to="{ path: '/choose-account', query: authRequestID ? { authRequestID } : {} }" class="inline-flex items-center gap-1">
-            <ArrowLeft class="size-4" aria-hidden="true" />
-            Signed-in accounts
+            <Users class="size-4" aria-hidden="true" />
+            Choose an account
           </Link>
         </template>
         <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
