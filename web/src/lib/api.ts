@@ -64,6 +64,8 @@ export interface Flow {
   mfaGraceUntil?: string
   /** step 'actions' with a new password: what it must meet. */
   passwordRules?: PasswordRule[]
+  /** step 'sign-in': the email the app suggested (login_hint), to fill in. */
+  loginHint?: string
 }
 
 /** A passkey or security key on the account. */

@@ -58,7 +58,7 @@ const accent = computed(() => (props.app?.accentColor ? { '--color-primary': pro
         <slot />
       </main>
     </div>
-    <!-- Help & support, Privacy Policy and Terms & Conditions, the app's version and build, and the copyright. -->
+    <!-- Help, Privacy and Terms, the app's version and build, and the copyright. -->
     <Footer v-bind="footer" />
   </div>
 </template>
