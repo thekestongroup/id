@@ -47,7 +47,7 @@ export interface PasswordRule {
 }
 
 /** Things someone must do before they're fully signed in: choose a new password, set up MFA. */
-export type RequiredAction = 'password' | 'mfa'
+export type RequiredAction = 'terms' | 'password' | 'mfa'
 
 /** What the sign-in flow shows next. */
 export interface Flow {
@@ -66,6 +66,22 @@ export interface Flow {
   passwordRules?: PasswordRule[]
   /** step 'sign-in': the email the app suggested (login_hint), to fill in. */
   loginHint?: string
+  /** step 'actions' with 'terms': what to agree to, and why. */
+  legal?: {
+    /** Never agreed to either: their first time using Keston. */
+    firstTime: boolean
+    terms: LegalDoc
+    privacy: LegalDoc
+  }
+}
+
+/** The Keston Group's terms or privacy policy, at the 'terms' action. */
+export interface LegalDoc {
+  url: string
+  /** Its "Last updated" date, e.g. "2026-11-24". */
+  updated: string
+  /** Needs agreeing to now (new, or changed since they agreed). */
+  changed: boolean
 }
 
 /** A passkey or security key on the account. */
@@ -273,6 +289,7 @@ export const api = {
   signInWithPass: (email: string, code: string, authRequestID?: string) =>
     request<Flow>('POST', '/api/sign-in/access-pass', { email, code, authRequestID }),
   /** Required actions, during sign-in. */
+  requiredTerms: (authRequestID?: string) => request<Flow>('POST', '/api/required/terms', { authRequestID }),
   requiredPassword: (next: string, authRequestID?: string) =>
     request<Flow>('POST', '/api/required/password', { new: next, authRequestID }),
   requiredMfaSetup: () =>

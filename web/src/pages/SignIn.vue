@@ -14,8 +14,11 @@ import { useFlow } from '../lib/useFlow'
  * Signing in: the wide two-column card (SplitCard), like Choose an account.
  * The app's logo, "Sign in" and "to continue to <app>" on the left (without
  * an app, signing in to Keston ID itself, the Keston ID mark); email and
- * password, passkeys and the terms on the right. (Access passes are reached
- * from Forgot password?, as an admin gives one when someone's locked out.)
+ * password and passkeys on the right.
+ *
+ * Access passes are reached from Forgot password?, as an admin gives one
+ * when someone's locked out. The terms and privacy policy are agreed to on
+ * their own page (RequiredActions), the first time and when they change.
  */
 const { authRequestID, flow, client, error: flowError, refused, loading, next } = useFlow('sign-in')
 
@@ -128,10 +131,6 @@ onBeforeUnmount(() => autofill?.abort())
             Sign in with a passkey
           </Button>
         </template>
-        <p class="text-center text-xs text-ink/65">
-          By signing in, you agree to our <Link href="#" new-tab>terms</Link>
-          and <Link href="#" new-tab>privacy policy</Link>.
-        </p>
       </SplitCard>
     </FlowState>
   </KestonIdPage>
