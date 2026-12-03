@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LogOut, UserPlus } from '@lucide/vue'
-import { ActionList, type ActionListItem, Avatar, Badge, Button, Divider, Spinner } from '@thekestongroup/ui'
+import { ActionList, type ActionListItem, Avatar, Badge, Button, Spinner } from '@thekestongroup/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import KestonIdPage from '../components/KestonIdPage.vue'
@@ -84,7 +84,6 @@ function useAnother() {
           <template #leading><UserPlus /></template>
           Use a different account
         </Button>
-        <Divider />
         <Button variant="ghost" @click="signOut(router, true)">
           <template #leading><LogOut /></template>
           Sign out of all accounts
