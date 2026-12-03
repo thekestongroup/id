@@ -37,6 +37,7 @@ type env struct {
 	st    *store.Store
 	srv   *httptest.Server
 	orgID string
+	cfg   *config.Config
 }
 
 func setup(t *testing.T) *env {
@@ -75,7 +76,13 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	_ = st.SetMFAMode(ctx, org.ID, store.MFAOff) // Not testing MFA here.
-	return &env{t: t, st: st, srv: srv, orgID: org.ID}
+	return &env{t: t, st: st, srv: srv, orgID: org.ID, cfg: cfg}
+}
+
+// legal turns on the terms and privacy policy step with these versions
+// (off in other tests).
+func (e *env) legal(terms, privacy string) {
+	e.cfg.TermsVersion, e.cfg.PrivacyVersion = terms, privacy
 }
 
 func (e *env) user(name string) *store.User {

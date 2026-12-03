@@ -24,6 +24,9 @@ import (
 //   - "password": choose a new password (an admin asked them to)
 //   - "mfa": set up MFA (their organisation or a group requires it, or they
 //     signed in with an access pass)
+//   - "terms": agree to The Keston Group's terms and privacy policy (the
+//     first time, and again when either changes; legal.go). First, before
+//     the others.
 //
 // Until they're done the session is in the 'actions' stage: not fully
 // verified, so no tokens and no account pages. A verified session that
@@ -31,6 +34,7 @@ import (
 // next time it's used.
 
 const (
+	ActionTerms    = "terms"
 	ActionPassword = "password"
 	ActionMFA      = "mfa"
 )
@@ -51,6 +55,11 @@ func (a *API) requiredActions(ctx context.Context, cur *current, sc store.SignIn
 		return nil, err
 	}
 	out := []string{}
+	if pending, err := a.legalPending(ctx, cur.user.ID); err != nil {
+		return nil, err
+	} else if pending.any() {
+		out = append(out, ActionTerms)
+	}
 	if st.PasswordChangeRequired {
 		out = append(out, ActionPassword)
 	}

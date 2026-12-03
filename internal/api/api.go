@@ -49,6 +49,7 @@ func (a *API) Routes() http.Handler {
 	r.Post("/sign-in", a.signIn)
 	r.Post("/mfa", a.mfa)
 	r.Post("/sign-in/access-pass", a.signInWithPass)
+	r.Post("/required/terms", a.requiredTerms)
 	r.Post("/required/password", a.requiredPassword)
 	r.Post("/required/mfa/setup", a.requiredMFASetup)
 	r.Post("/required/mfa/enable", a.requiredMFAEnable)
