@@ -6,6 +6,7 @@ import PasswordRules from './PasswordRules.vue'
 import { api, ApiError } from '../lib/api'
 import { ruleMet } from '../lib/passwordRules'
 import { loadMe, me } from '../lib/session'
+import { useUnsaved } from '../lib/unsaved'
 
 /** Changing the password, in a Slideover. Signs out every other device. */
 const open = defineModel<boolean>('open', { default: false })
@@ -48,10 +49,14 @@ async function save() {
     else notify({ type: 'error', title: "Couldn't change your password", description: e instanceof Error ? e.message : String(e) })
   }
 }
+
+// Closing with changes asks first.
+const unsaved = useUnsaved(open, () => form)
 </script>
 
 <template>
   <Slideover
+    :unsaved-changes="unsaved"
     v-model:open="open"
     title="Change your password"
     description="You'll stay signed in here. Everywhere else, you'll need the new password."

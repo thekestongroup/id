@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Avatar, Badge, Button, Card, PageHeader, Spinner, SummaryList, formatDateTime, useNotifications } from '@thekestongroup/ui'
+import { Avatar, Badge, Button, Card, PageHeader, Spinner, SummaryList, formatDateTime, useNotifications, PageSection } from '@thekestongroup/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -74,52 +74,64 @@ async function end(s: SessionInfo) {
 </script>
 
 <template>
-  <PageHeader title="Your account" description="Your Keston account signs you in to every Keston app." />
+  <div>
+    <PageSection padding="sm" width="narrow" as="div">
+      <PageHeader title="Your account" description="Your Keston account signs you in to every Keston app." />
+    </PageSection>
 
-  <Card title="Profile" :description="profileNote">
-    <template v-if="canEdit" #actions>
-      <Button size="sm" @click="editing = true">
-        <template #leading><Pencil /></template>
-        Edit
-      </Button>
-    </template>
-    <div class="flex flex-col gap-4 @sm:flex-row @sm:items-start @sm:gap-6">
-      <Avatar :user="user" size="xl" decorative />
-      <SummaryList :items="details" class="min-w-0 flex-1" />
-    </div>
-  </Card>
-
-  <Card v-if="workDetails.length || canEditWork" :title="t('workDetails.title')" :description="canEditWork ? t('workDetails.restricted') : t('workDetails.intro')">
-    <template v-if="canEditWork" #actions>
-      <Button size="sm" @click="editing = true">
-        <template #leading><Pencil /></template>
-        Edit
-      </Button>
-    </template>
-    <SummaryList :items="workDetails" />
-  </Card>
-
-  <EditProfileSlideover v-model:open="editing" />
-
-  <GuestOrganisationsCard />
-
-  <Card title="Where you're signed in" description="Sign out anywhere you don't recognise, then change your password.">
-    <div v-if="!sessions" class="flex justify-center py-4"><Spinner label="Loading" /></div>
-    <ul v-else class="flex flex-col divide-y divide-ink/10">
-      <li v-for="s in sessions" :key="s.id" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-        <div class="flex min-w-0 flex-1 flex-col">
-          <span class="flex items-center gap-2 text-sm font-bold">
-            {{ device(s.userAgent) }}
-            <Badge v-if="s.current" size="sm" color="green">This device</Badge>
-          </span>
-          <span class="text-xs text-ink/65">
-            Last used {{ formatDateTime(s.lastSeenAt) }}<template v-if="s.ip"> · {{ s.ip }}</template>
-          </span>
+    <PageSection padding="sm" width="narrow" as="div">
+      <Card title="Profile" :description="profileNote">
+        <template v-if="canEdit" #actions>
+          <Button size="sm" @click="editing = true">
+            <template #leading><Pencil /></template>
+            Edit
+          </Button>
+        </template>
+        <div class="flex flex-col gap-4 @sm:flex-row @sm:items-start @sm:gap-6">
+          <Avatar :user="user" size="xl" decorative />
+          <SummaryList :items="details" class="min-w-0 flex-1" />
         </div>
-        <Button size="sm" :status="ending === s.id ? 'loading' : 'idle'" loading-text="Signing out" @click="end(s)">
-          Sign out<span class="sr-only"> {{ device(s.userAgent) }}</span>
-        </Button>
-      </li>
-    </ul>
-  </Card>
+      </Card>
+    </PageSection>
+
+    <PageSection v-if="workDetails.length || canEditWork" padding="sm" width="narrow" as="div">
+      <Card :title="t('workDetails.title')" :description="canEditWork ? t('workDetails.restricted') : t('workDetails.intro')">
+        <template v-if="canEditWork" #actions>
+          <Button size="sm" @click="editing = true">
+            <template #leading><Pencil /></template>
+            Edit
+          </Button>
+        </template>
+        <SummaryList :items="workDetails" />
+      </Card>
+    </PageSection>
+
+    <EditProfileSlideover v-model:open="editing" />
+
+    <PageSection padding="sm" width="narrow" as="div">
+      <GuestOrganisationsCard />
+    </PageSection>
+
+    <PageSection padding="sm" width="narrow" as="div">
+      <Card title="Where you're signed in" description="Sign out anywhere you don't recognise, then change your password.">
+        <div v-if="!sessions" class="flex justify-center py-4"><Spinner label="Loading" /></div>
+        <ul v-else class="flex flex-col divide-y divide-ink/10">
+          <li v-for="s in sessions" :key="s.id" class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+            <div class="flex min-w-0 flex-1 flex-col">
+              <span class="flex items-center gap-2 text-sm font-bold">
+                {{ device(s.userAgent) }}
+                <Badge v-if="s.current" size="sm" color="green">This device</Badge>
+              </span>
+              <span class="text-xs text-ink/65">
+                Last used {{ formatDateTime(s.lastSeenAt) }}<template v-if="s.ip"> · {{ s.ip }}</template>
+              </span>
+            </div>
+            <Button size="sm" :status="ending === s.id ? 'loading' : 'idle'" loading-text="Signing out" @click="end(s)">
+              Sign out<span class="sr-only"> {{ device(s.userAgent) }}</span>
+            </Button>
+          </li>
+        </ul>
+      </Card>
+    </PageSection>
+  </div>
 </template>

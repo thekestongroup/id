@@ -115,11 +115,12 @@ passwords into chat or scripts.
 For local testing only (never create it on the live server):
 
 ```bash
-docker compose run --rm -e KESTON_ID_PASSWORD="correct horse battery" keston-id users create -email john.doe@example.com -name "John Doe" -organisation "Example Ltd"
+docker compose run --rm -e KESTON_ID_PASSWORD="correct horse battery" keston-id orgs create -name "Example Ltd" -domain example.com -admin-name "John Doe" -admin-username john.doe
 ```
 
-It signs in with that email and password, and has MFA
-off. If MFA gets turned on and you lose the code, an admin can turn it off in
+That makes the organisation Example Ltd with John Doe as its global admin, so
+the account can sign in to Keston Admin too. It signs in with that email and
+password, and has MFA off. If MFA gets turned on and you lose the code, an admin can turn it off in
 Keston Admin, or start again with
 `docker compose down -v` (this deletes the local database).
 

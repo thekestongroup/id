@@ -45,7 +45,7 @@ const accent = computed(() => (props.app?.accentColor ? { '--color-primary': pro
             :src="app.logoUrl"
             alt=""
             referrerpolicy="no-referrer"
-            class="size-10 rounded-md object-contain"
+            class="size-10 rounded object-contain"
           />
           <Avatar v-else :user="{ name: app.name }" size="md" decorative />
           <span class="text-xl font-bold">{{ app.name }}</span>
