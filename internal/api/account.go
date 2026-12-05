@@ -45,8 +45,20 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, _, _ := strings.Cut(u.Email, "@")
+	// The organisation chosen in the account chooser: their own, or one
+	// they're still a guest in. Apps open it (Keston Admin does).
+	active := map[string]string{"id": org.ID, "name": org.Name, "kind": "home"}
+	if u.IsSupport() {
+		active["kind"] = "support"
+	}
+	if s := cur.session; s != nil && s.OrganisationID != nil {
+		if g, err := a.store.GuestIn(r.Context(), u.ID, *s.OrganisationID); err == nil {
+			active = map[string]string{"id": g.OrganisationID, "name": g.OrganisationName, "kind": "guest"}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"profile": prof,
+		"profile":            prof,
+		"activeOrganisation": active,
 		"user": map[string]any{
 			"id": u.ID, "name": u.Name, "email": u.Email, "username": name, "organisation": u.Organisation,
 			"avatar": profile.PictureURL(a.cfg.Issuer, u.ID, u.PictureUpdatedAt), "role": u.Role,

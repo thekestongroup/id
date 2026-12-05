@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -282,6 +284,27 @@ func (s *Store) SupportAccount(ctx context.Context, orgID, staffID string) (*Use
 	u, err := scanUser(s.DB.QueryRow(ctx, `SELECT `+userColumns+` FROM users
 		WHERE organisation_id = $1 AND support_for = $2 AND status = 'active' AND expires_at > now()`, orgID, staffID))
 	return u, err
+}
+
+// SupportAccountsOf is every usable support account a staff member has, by
+// organisation name: the account chooser lists them as "(Support)".
+func (s *Store) SupportAccountsOf(ctx context.Context, staffID string) ([]User, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+userColumns+` FROM users
+		WHERE support_for = $1 AND status = 'active' AND expires_at > now()`, staffID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (User, error) {
+		u, err := scanUser(r)
+		if err != nil {
+			return User{}, err
+		}
+		return *u, nil
+	})
+	slices.SortFunc(list, func(a, b User) int {
+		return strings.Compare(strings.ToLower(a.Organisation), strings.ToLower(b.Organisation))
+	})
+	return list, err
 }
 
 // DeleteSupportAccounts removes an organisation's support accounts (access

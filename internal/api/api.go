@@ -196,11 +196,44 @@ type clientView struct {
 	// buttons. Empty: none set.
 	LogoURL     string `json:"logoUrl,omitempty"`
 	AccentColor string `json:"accentColor,omitempty"`
+	// The accounts it takes: "any", "organisation" or "personal". The
+	// account chooser only offers those.
+	Accounts string `json:"accounts"`
+	// An organisation's own app: only its people can sign in to it.
+	OrganisationID string `json:"organisationId,omitempty"`
+}
+
+// takes is the accounts an app takes. An organisation's own app only takes
+// its people, so organisation accounts.
+func takes(c *store.Client) string {
+	if c.OrganisationID != nil {
+		return "organisation"
+	}
+	if c.Accounts == "" {
+		return "any"
+	}
+	return c.Accounts
+}
+
+// takesRow: an account chooser row can sign in to an app taking `accounts`.
+// A personal account has no organisation.
+func takesRow(accounts, organisation string) bool {
+	switch accounts {
+	case "organisation":
+		return organisation != ""
+	case "personal":
+		return organisation == ""
+	}
+	return true
 }
 
 func viewClient(c *store.Client, redirectURI string) clientView {
 	v := clientView{ID: c.ID, Name: c.Name, Publisher: c.Publisher, Verification: c.Verification,
-		PrivacyURL: c.PrivacyURL, TermsURL: c.TermsURL, LogoURL: c.LogoURL, AccentColor: c.AccentColor}
+		PrivacyURL: c.PrivacyURL, TermsURL: c.TermsURL, LogoURL: c.LogoURL, AccentColor: c.AccentColor,
+		Accounts: takes(c)}
+	if c.OrganisationID != nil {
+		v.OrganisationID = *c.OrganisationID
+	}
 	if u, err := url.Parse(redirectURI); err == nil {
 		v.RedirectHost = u.Host
 	}
