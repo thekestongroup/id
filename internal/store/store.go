@@ -274,15 +274,19 @@ type Session struct {
 	MFASkipped bool
 	// A rule (e.g. for an app) needed MFA here: set it up before going on.
 	MFAEnrolRequired bool
+	// The organisation chosen in the account chooser, one they're a guest
+	// in; nil for their own (home) organisation.
+	OrganisationID *string
 }
 
 const sessionColumns = `id, user_id, stage, amr, auth_time, user_agent, ip, created_at, last_seen_at, expires_at, mfa_skipped,
-	mfa_enrol_required`
+	mfa_enrol_required, organisation_id::text`
 
 func scanSession(row pgx.Row) (*Session, error) {
 	var x Session
 	if err := row.Scan(&x.ID, &x.UserID, &x.Stage, &x.AMR, &x.AuthTime, &x.UserAgent, &x.IP, &x.CreatedAt,
-		&x.LastSeenAt, &x.ExpiresAt, &x.MFASkipped, &x.MFAEnrolRequired); err != nil {
+		&x.LastSeenAt, &x.ExpiresAt, &x.MFASkipped, &x.MFAEnrolRequired,
+		&x.OrganisationID); err != nil {
 		return nil, notFound(err)
 	}
 	return &x, nil
@@ -309,6 +313,13 @@ func (s *Store) SessionByToken(ctx context.Context, token string) (*Session, err
 func (s *Store) VerifySession(ctx context.Context, id string, method string) (*Session, error) {
 	return scanSession(s.DB.QueryRow(ctx, `UPDATE sessions SET stage = 'actions', amr = array_append(amr, $2),
 		auth_time = now() WHERE id = $1 RETURNING `+sessionColumns, id, method))
+}
+
+// SetSessionOrganisation is the organisation a session uses: one its person
+// is a guest in, or nil for their own. The caller checks they may.
+func (s *Store) SetSessionOrganisation(ctx context.Context, id string, orgID *string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE sessions SET organisation_id = $2 WHERE id = $1`, id, orgID)
+	return err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, id string) error {

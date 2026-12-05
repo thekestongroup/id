@@ -38,6 +38,9 @@ type Client struct {
 	// The app's accent colour ("#RRGGBB", or "" for Keston's): the buttons on
 	// Keston ID's pages when the app sent people there.
 	AccentColor string `json:"accentColor"`
+	// The accounts it takes: "any", "organisation" or "personal". Keston ID's
+	// account chooser only offers those.
+	Accounts string `json:"accounts"`
 	// A single-page or mobile app (PKCE, no secret), added by an organisation.
 	Native bool `json:"native"`
 	// What the app is for (shown to organisations on its page).
@@ -57,14 +60,14 @@ const (
 
 const clientColumns = `id, name, publisher, verification, secret_hash, redirect_uris, post_logout_redirect_uris,
 	required_scopes, optional_scopes, skip_consent, backchannel_logout_uri, privacy_url, terms_url, dev_mode, builtin,
-	organisation_id, protocol, logo_url, native, description, managed_by, retired_at, accent_color`
+	organisation_id, protocol, logo_url, native, description, managed_by, retired_at, accent_color, accounts`
 
 func scanClient(row pgx.Row) (*Client, error) {
 	var c Client
 	if err := row.Scan(&c.ID, &c.Name, &c.Publisher, &c.Verification, &c.SecretHash, &c.RedirectURIs,
 		&c.PostLogoutRedirectURIs, &c.RequiredScopes, &c.OptionalScopes, &c.SkipConsent, &c.BackchannelLogoutURI,
 		&c.PrivacyURL, &c.TermsURL, &c.DevMode, &c.Builtin, &c.OrganisationID, &c.Protocol, &c.LogoURL,
-		&c.Native, &c.Description, &c.ManagedBy, &c.RetiredAt, &c.AccentColor); err != nil {
+		&c.Native, &c.Description, &c.ManagedBy, &c.RetiredAt, &c.AccentColor, &c.Accounts); err != nil {
 		return nil, notFound(err)
 	}
 	return &c, nil
@@ -82,17 +85,17 @@ func (s *Store) ClientByID(ctx context.Context, id string) (*Client, error) {
 func (s *Store) UpsertClient(ctx context.Context, c *Client, secretHash *string) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO clients (id, name, publisher, verification, secret_hash, redirect_uris,
 			post_logout_redirect_uris, required_scopes, optional_scopes, skip_consent, backchannel_logout_uri,
-			privacy_url, terms_url, dev_mode, builtin, description, logo_url, accent_color, managed_by)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, $18, $19, 'deployment')
+			privacy_url, terms_url, dev_mode, builtin, description, logo_url, accent_color, accounts, managed_by)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, $18, $19, $20, 'deployment')
 		ON CONFLICT (id) DO UPDATE SET name = $2, publisher = $3, verification = $4,
 			secret_hash = CASE WHEN $15 THEN nullif($5, '') ELSE clients.secret_hash END,
 			redirect_uris = $6, post_logout_redirect_uris = $7, required_scopes = $8, optional_scopes = $9,
 			skip_consent = $10, backchannel_logout_uri = $11, privacy_url = $12, terms_url = $13, dev_mode = $14,
-			builtin = $16, description = $17, logo_url = $18, accent_color = $19
+			builtin = $16, description = $17, logo_url = $18, accent_color = $19, accounts = $20
 		WHERE clients.managed_by = 'deployment' AND clients.organisation_id IS NULL`,
 		c.ID, c.Name, c.Publisher, c.Verification, deref(secretHash), c.RedirectURIs, c.PostLogoutRedirectURIs,
 		c.RequiredScopes, c.OptionalScopes, c.SkipConsent, c.BackchannelLogoutURI, c.PrivacyURL, c.TermsURL,
-		c.DevMode, secretHash != nil, c.Builtin, c.Description, c.LogoURL, c.AccentColor)
+		c.DevMode, secretHash != nil, c.Builtin, c.Description, c.LogoURL, c.AccentColor, accountsOrAny(c.Accounts))
 	return err
 }
 
@@ -104,6 +107,14 @@ func (s *Store) ClientManagedBy(ctx context.Context, id string) (string, error) 
 		return "", nil
 	}
 	return by, err
+}
+
+// accountsOrAny: an app takes any account unless it says otherwise.
+func accountsOrAny(a string) string {
+	if a == "organisation" || a == "personal" {
+		return a
+	}
+	return "any"
 }
 
 func deref(s *string) string {

@@ -94,7 +94,7 @@ onBeforeUnmount(() => autofill?.abort())
 // a different account"): a link back to choosing one of them.
 const signedInCount = ref(0)
 onMounted(async () => {
-  signedInCount.value = (await api.accounts().catch(() => [])).length
+  signedInCount.value = new Set((await api.accounts().catch(() => [])).filter((a) => a.id).map((a) => a.id)).size
 })
 </script>
 

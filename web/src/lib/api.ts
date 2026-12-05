@@ -19,6 +19,25 @@ export interface ClientView {
   logoUrl?: string
   /** The app's accent colour, e.g. "#2448FF": the page's buttons. Always readable with white text. */
   accentColor?: string
+  /** The accounts it takes. The account chooser only offers those. */
+  accounts: 'any' | 'organisation' | 'personal'
+  /** An organisation's own app: only its people can sign in to it. */
+  organisationId?: string
+}
+
+/** An account chooser row can sign in to the app (none: Keston ID itself). A personal account has no organisation. */
+export function appTakes(client: ClientView | undefined, row: SignedInAccount) {
+  if (client?.organisationId) return row.organisationId === client.organisationId
+  if (client?.accounts === 'organisation') return !!row.organisation
+  if (client?.accounts === 'personal') return !row.organisation
+  return true
+}
+
+/** Why none of an account's organisations can sign in to the app: the tooltip on its disabled row. */
+export function whyNot(client: ClientView | undefined) {
+  if (client?.organisationId) return 'This app only accepts accounts from a different organisation'
+  if (client?.accounts === 'personal') return 'This app only accepts personal accounts'
+  return 'This app doesn’t accept personal accounts'
 }
 
 export interface ScopeInfo {
@@ -180,11 +199,26 @@ export interface SessionInfo {
 }
 
 /** An account signed in to this browser. */
+/**
+ * A row of the account chooser: a signed-in account in one organisation. Each
+ * account has a row for its own organisation (home), one per organisation it's
+ * a guest in, and Keston staff one per organisation they can support.
+ */
 export interface SignedInAccount {
+  /** The row, unique in the list. */
+  key: string
+  /** The person's own account this row belongs to: the key of its home row. */
+  account: string
+  /** The signed-in session ("" for a support account not signed in yet). */
   id: string
+  /** A support account to open (a support row not signed in yet). */
+  support?: string
+  kind: 'home' | 'guest' | 'support'
   name: string
   email: string
+  /** Empty for a personal account. */
   organisation: string
+  organisationId: string
   /** Profile picture URL, if they have one. */
   avatar?: string
   active: boolean
@@ -303,8 +337,8 @@ export const api = {
   /** Signs the active account (or every account) out of Keston ID and its apps. */
   signOut: (all = false) => request<{ remaining: number }>('POST', '/api/sign-out', { all }),
   accounts: () => request<SignedInAccount[]>('GET', '/api/accounts'),
-  switchAccount: (id: string, authRequestID?: string) =>
-    request<Flow>('POST', '/api/accounts/switch', { id, authRequestID }),
+  switchAccount: (row: Pick<SignedInAccount, 'id' | 'organisationId' | 'support'>, authRequestID?: string) =>
+    request<Flow>('POST', '/api/accounts/switch', { id: row.id, organisationId: row.organisationId, support: row.support, authRequestID }),
 
   me: () => request<Me>('GET', '/v1/me'),
   updateProfile: (changes: Record<string, string>) => request<UserView>('PATCH', '/v1/me', changes),
