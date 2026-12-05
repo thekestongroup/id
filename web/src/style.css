@@ -1,6 +1,16 @@
 @import "tailwindcss";
 @import "@thekestongroup/ui/theme.css";
 
+/* Keston ID's colour, its app icon's blue: primary buttons, chosen controls,
+   the current page and the focus ring. See the Keston UI Guidelines, "App
+   accents". */
+:root {
+  --color-accent: light-dark(#2448ff, #3a5cff);
+  --color-accent-contrast: #ffffff;
+  --color-accent-fg: light-dark(#2448ff, #8fa3ff);
+  --color-focus: var(--color-accent-fg);
+}
+
 body {
   @apply bg-background font-sans text-ink antialiased;
 }

@@ -3,6 +3,7 @@ import { Button, type ButtonStatus, Input, Slideover, useNotifications } from '@
 import { ref, watch } from 'vue'
 import { api, ApiError, type Passkey } from '../lib/api'
 import { loadMe } from '../lib/session'
+import { useUnsaved } from '../lib/unsaved'
 
 /** Renaming or removing one passkey or security key. */
 const open = defineModel<boolean>('open', { default: false })
@@ -54,10 +55,14 @@ async function remove() {
     fail("Couldn't remove it", e)
   }
 }
+
+// Closing with changes asks first.
+const unsaved = useUnsaved(open, () => name.value)
 </script>
 
 <template>
   <Slideover
+    :unsaved-changes="unsaved"
     v-model:open="open"
     title="Edit passkey"
     description="Remove it if you've lost the device or security key, or don't use it any more."

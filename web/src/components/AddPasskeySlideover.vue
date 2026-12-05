@@ -4,6 +4,7 @@ import { ref, watch } from 'vue'
 import { ApiError, type Passkey } from '../lib/api'
 import { addPasskey, cancelled, passkeyError } from '../lib/passkeys'
 import { loadMe } from '../lib/session'
+import { useUnsaved } from '../lib/unsaved'
 
 /**
  * Adding a passkey or security key: a name for it, then the browser's own
@@ -53,10 +54,14 @@ async function add() {
     }
   }
 }
+
+// Closing with changes asks first.
+const unsaved = useUnsaved(open, () => [name.value, password.value])
 </script>
 
 <template>
   <Slideover
+    :unsaved-changes="unsaved"
     v-model:open="open"
     title="Add a passkey"
     description="Sign in with your fingerprint, face or screen lock, or with a security key, instead of a password. Your browser or password manager will ask you to make one."

@@ -5,6 +5,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../lib/api'
 import { loadMe, me } from '../lib/session'
+import { useUnsaved } from '../lib/unsaved'
 
 /**
  * Editing your own profile: only the fields your organisation lets you
@@ -84,10 +85,13 @@ async function removePicture() {
     pictureBusy.value = false
   }
 }
+
+// Closing with changes asks first.
+const unsaved = useUnsaved(open, () => [form, work])
 </script>
 
 <template>
-  <Slideover v-model:open="open" title="Edit your profile" initial-focus="auto">
+  <Slideover :unsaved-changes="unsaved" v-model:open="open" title="Edit your profile" initial-focus="auto">
     <template #body>
       <form v-if="me" class="flex flex-col gap-6" novalidate @submit.prevent="save">
         <div v-if="me.editable.picture" class="flex flex-col gap-3">

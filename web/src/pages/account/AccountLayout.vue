@@ -109,9 +109,7 @@ const nav = computed<SidebarSection[]>(() => [
     <template #header-trailing>
       <NotificationPane :notifications="notifications" />
     </template>
-    <div class="flex max-w-3xl flex-col gap-6 p-4 sm:p-6">
-      <RouterView />
-    </div>
+    <RouterView />
     <GuestInvitationPopup v-model:show="showInvitations" :invitations="invitations" @answered="refresh" />
   </AppShell>
 </template>
