@@ -5,7 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import KestonIdPage from '../components/KestonIdPage.vue'
 import SplitCard from '../components/SplitCard.vue'
-import { api, type ClientView, type SignedInAccount } from '../lib/api'
+import { api, appTakes, whyNot, type ClientView, type SignedInAccount } from '../lib/api'
 import { follow, signOut } from '../lib/session'
 
 /**
@@ -35,23 +35,40 @@ onMounted(async () => {
   client.value = flow?.client
 })
 
-// One row per account.
-const byId = (id: string) => accounts.value?.find((a) => a.id === id)
+// One row per account. An account that can use more than one organisation
+// (its own, ones it's a guest in, and for Keston staff the ones they
+// support) goes on to Choose an organisation; with just one, straight in.
+// Only what the app takes counts: an app for organisation accounts never
+// offers Personal, and one for personal accounts no organisations.
+const rows = computed(() => accounts.value ?? [])
+const people = computed(() => rows.value.filter((r) => r.key === r.account))
+const orgsOf = (account: string) => rows.value.filter((r) => r.account === account && appTakes(client.value, r))
+const byKey = (key: string) => rows.value.find((a) => a.key === key)
 const accountItems = computed<ActionListItem[]>(() =>
-  (accounts.value ?? []).map((account) => ({
-    key: account.id,
+  people.value.map((account) => ({
+    key: account.key,
     label: account.name,
     description: account.email,
-    disabled: !!choosing.value && choosing.value !== account.id,
-    loading: choosing.value === account.id
+    // None of its organisations can sign in to this app: looks disabled, and
+    // says why on hover.
+    disabledReason: orgsOf(account.key).length ? undefined : whyNot(client.value),
+    disabled: !!choosing.value && choosing.value !== account.key,
+    loading: choosing.value === account.key
   }))
 )
 
 async function choose(account: SignedInAccount) {
-  choosing.value = account.id
+  const orgs = orgsOf(account.key)
+  if (orgs.length > 1) {
+    router.push({ path: '/choose-organisation', query: { account: account.key, ...(authRequestID.value ? { authRequestID: authRequestID.value } : {}) } })
+    return
+  }
+  const only = orgs[0]
+  if (!only) return
+  choosing.value = account.key
   error.value = undefined
   try {
-    await follow(router, await api.switchAccount(account.id, authRequestID.value), authRequestID.value)
+    await follow(router, await api.switchAccount(only, authRequestID.value), authRequestID.value)
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
     choosing.value = undefined
@@ -67,12 +84,12 @@ function useAnother() {
   <KestonIdPage :app="client" wide>
     <div v-if="!accounts" class="flex justify-center py-12"><Spinner label="Loading" /></div>
     <SplitCard v-else :client="client" title="Choose an account" intro="Signed in to this browser">
-      <ActionList label="Signed-in accounts" :items="accountItems" @select="(item) => choose(byId(item.key!)!)">
+      <ActionList label="Signed-in accounts" :items="accountItems" @select="(item) => choose(byKey(item.key!)!)">
         <template #leading="{ item }">
-          <Avatar :user="{ name: item.label, avatar: byId(item.key!)?.avatar }" size="md" decorative />
+          <Avatar :user="{ name: byKey(item.key!)!.name, avatar: byKey(item.key!)?.avatar }" size="md" decorative />
         </template>
         <template #badges="{ item }">
-          <Badge v-if="byId(item.key!)?.active && !client" size="sm" color="green">Using now</Badge>
+          <Badge v-if="orgsOf(item.key!).some((r) => r.active) && !client" size="sm" color="green">Using now</Badge>
         </template>
       </ActionList>
 

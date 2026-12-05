@@ -26,6 +26,11 @@ export const router = createRouter({
       component: () => import('./pages/ChooseAccount.vue'),
       meta: { title: 'Choose an account' },
     },
+    {
+      path: '/choose-organisation',
+      component: () => import('./pages/ChooseOrganisation.vue'),
+      meta: { title: 'Choose an organisation' },
+    },
     { path: '/two-step', redirect: (to) => ({ path: '/mfa', query: to.query }) },
     { path: '/mfa', component: () => import('./pages/Mfa.vue'), meta: { title: "Check it's you" } },
     {
@@ -67,9 +72,11 @@ router.beforeEach(async (to) => {
   if (hint) {
     const { login_hint: _, ...query } = to.query
     try {
-      const account = (await api.accounts()).find((a) => a.email.toLowerCase() === hint)
-      if (account && !account.active) {
-        await api.switchAccount(account.id)
+      // The account's own row; it stays in whichever organisation it's using.
+      const rows = await api.accounts()
+      const account = rows.find((a) => a.kind === 'home' && a.email.toLowerCase() === hint)
+      if (account && !rows.some((a) => a.id === account.id && a.active)) {
+        await api.switchAccount(account)
         me.value = undefined
       }
     } catch {

@@ -20,7 +20,8 @@
     "privacyUrl": "",
     "termsUrl": "",
     "logoUrl": "https://admin.keston.co/brand/admin-app-icon.svg",
-    "accentColor": "#6B3FE0"
+    "accentColor": "#6B3FE0",
+    "accounts": "organisation"
   },
   {
     "id": "learn",
