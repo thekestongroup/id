@@ -5,6 +5,8 @@ package api
 import (
 	"context"
 	"testing"
+
+	"github.com/thekestongroup/id/internal/store"
 )
 
 func launcherIDs(t *testing.T, b *browser) []string {
@@ -25,6 +27,14 @@ func launcherIDs(t *testing.T, b *browser) []string {
 func TestLauncher(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
+	// Keston Admin as deploy/clients.json registers it (a fresh database
+	// has no apps).
+	adminApp := &store.Client{ID: "admin", Name: "Keston Admin", Publisher: "The Keston Group", Verification: "owned",
+		RedirectURIs: []string{"https://admin.keston.co/callback"}, RequiredScopes: []string{"openid"},
+		OptionalScopes: []string{}, PostLogoutRedirectURIs: []string{"https://admin.keston.co/"}, SkipConsent: true}
+	if err := e.st.UpsertClient(ctx, adminApp, new(string)); err != nil {
+		t.Fatal(err)
+	}
 
 	member := e.user("launch-member")
 	b := e.browser()
