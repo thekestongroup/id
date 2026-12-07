@@ -32,6 +32,8 @@ type flowResponse struct {
 	Actions []string `json:"actions,omitempty"`
 	// Setting up MFA can be put off ("Not now") until then.
 	MFAGraceUntil *time.Time `json:"mfaGraceUntil,omitempty"`
+	// Setting up MFA is only suggested (a new personal account): "Skip for now".
+	MFAOptional bool `json:"mfaOptional,omitempty"`
 	// step "actions" with "password": what the new password must meet (the
 	// organisation's policy), for the page to check as they type. The server
 	// still checks it.
@@ -78,6 +80,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 		case len(actions) > 0:
 			res.Step, res.Actions = "actions", actions
 			res.MFAGraceUntil = a.graceFor(ctx, cur, actions)
+			res.MFAOptional = a.optionalFor(ctx, cur, actions)
 			res.PasswordRules = a.rulesFor(ctx, cur, actions)
 			res.Legal = a.legalFor(ctx, cur, actions)
 		default:
@@ -142,6 +145,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 		}
 		res.Step, res.Actions = "actions", actions
 		res.MFAGraceUntil = a.graceFor(ctx, cur, actions)
+		res.MFAOptional = a.optionalFor(ctx, cur, actions)
 		res.PasswordRules = a.rulesFor(ctx, cur, actions)
 		res.Legal = a.legalFor(ctx, cur, actions)
 		return res, 0, ""
@@ -604,4 +608,9 @@ func (a *API) graceFor(ctx context.Context, cur *current, actions []string) *tim
 		return nil
 	}
 	return a.mfaGraceUntil(ctx, cur)
+}
+
+// optionalFor: when MFA is among the actions, whether it's only suggested.
+func (a *API) optionalFor(ctx context.Context, cur *current, actions []string) bool {
+	return slices.Contains(actions, ActionMFA) && a.mfaOptional(ctx, cur)
 }

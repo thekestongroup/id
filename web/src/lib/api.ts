@@ -81,6 +81,8 @@ export interface Flow {
   mfa?: { app: boolean; passkey: boolean }
   /** step 'actions' with MFA: it can be put off ("Not now") until then. */
   mfaGraceUntil?: string
+  // Setting up MFA is only suggested (a new personal account): "Skip for now".
+  mfaOptional?: boolean
   /** step 'actions' with a new password: what it must meet. */
   passwordRules?: PasswordRule[]
   /** step 'sign-in': the email the app suggested (login_hint), to fill in. */

@@ -71,8 +71,21 @@ func TestCreatePersonalAccount(t *testing.T) {
 	}
 	complete["password"] = goodPassword
 	var o flowOut
-	if c := b.do("POST", "/sign-up/complete", complete, &o); c != 200 || (o.Step != "account" && o.Step != "actions") {
+	if c := b.do("POST", "/sign-up/complete", complete, &o); c != 200 {
 		t.Fatalf("complete: %d %+v", c, o)
+	}
+	// Signed in, and MFA is suggested, not required: they can skip it, and
+	// aren't asked again when they sign in.
+	wantActions(t, o, ActionMFA)
+	if !o.MFAOptional || o.MFAGraceUntil != nil {
+		t.Fatalf("MFA after sign-up: optional %v, grace until %v", o.MFAOptional, o.MFAGraceUntil)
+	}
+	var skipped flowOut
+	if c := b.do("POST", "/required/mfa/skip", map[string]string{}, &skipped); c != 200 || skipped.Step != "account" {
+		t.Fatalf("Skip for now: %d %+v", c, skipped)
+	}
+	if f := e.browser().signIn(email, goodPassword, ""); f.Step != "account" || len(f.Actions) > 0 {
+		t.Fatalf("next sign-in: %+v, want straight to the account", f)
 	}
 	u, err := e.st.UserByEmail(context.Background(), email)
 	if err != nil {

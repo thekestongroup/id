@@ -305,6 +305,12 @@ func (a *API) signUpComplete(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	// Suggest MFA once, before going on; they can skip it.
+	if err := a.store.SuggestMFA(ctx, sess.ID); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	sess.MFASuggested = true
 	a.addSession(w, r, token, user.ID)
 	if body.AuthRequestID != "" {
 		_ = a.store.ChooseAccount(ctx, body.AuthRequestID)
