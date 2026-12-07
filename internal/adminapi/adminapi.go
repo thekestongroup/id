@@ -66,6 +66,7 @@ func (a *API) Routes() http.Handler {
 	r.Get("/permissions", a.listPermissions)
 
 	r.Get("/organisations", a.listOrganisations)
+	r.Get("/personal-organisation", a.personalOrganisation)
 	r.Post("/organisations", a.createOrganisation)
 	r.Get("/platform-settings", a.getPlatformSettings)
 	r.Put("/platform-settings", a.putPlatformSettings)
@@ -258,7 +259,8 @@ func can(r *http.Request, perm string) bool { return permsIn(r, organisation(r).
 func (a *API) canManage(r *http.Request, orgID string) bool { return len(permsIn(r, orgID)) > 0 }
 
 // requireView: platform admins see every organisation's details (not its
-// users); its own users with any permission see it.
+// users); its own users with any permission see it. The personal
+// organisation: Keston staff, for a few things only (personal.go).
 func (a *API) requireView(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "orgID")
@@ -283,14 +285,26 @@ func (a *API) requireView(next http.Handler) http.Handler {
 			return
 		}
 		org, err := a.store.OrganisationByID(r.Context(), id)
-		// The hidden organisation of personal accounts isn't managed by
-		// anyone, Keston staff included: it doesn't exist here.
-		if err != nil || org.IsPersonal {
+		if err != nil {
 			writeError(w, http.StatusNotFound, "not_found", "That organisation doesn't exist.")
 			return
 		}
 		ctx := context.WithValue(r.Context(), orgKey, org)
-		if guestPerms != nil {
+		switch {
+		case org.IsPersonal:
+			// The hidden organisation of personal accounts: only Keston
+			// staff, and only to find accounts, get people back in, and
+			// disable or enable them (personal.go). Nothing else exists.
+			rest := "/"
+			if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePath != "" {
+				rest = rc.RoutePath
+			}
+			if !canSupportPersonal(u) || !personalRouteAllowed(r.Method, rest) {
+				writeError(w, http.StatusNotFound, "not_found", "That organisation doesn't exist.")
+				return
+			}
+			ctx = principal.With(ctx, guestCaller(c, org, personalSupportPerms))
+		case guestPerms != nil:
 			ctx = principal.With(ctx, guestCaller(c, org, guestPerms))
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
