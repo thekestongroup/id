@@ -97,6 +97,8 @@ export const en = {
       guest: 'Guest',
       leave: 'Leave',
       none: 'You’re not a guest in any other organisation.',
+      personalDescription: 'Organisations can invite you to be a guest, so you can use their apps.',
+      personalNone: 'You’re not a guest in any organisations.',
       invitations: 'Invitations',
       invitedBy: 'Invited by {name}',
       leaveTitle: 'Leave {name}?',

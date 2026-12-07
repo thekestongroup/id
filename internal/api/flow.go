@@ -120,7 +120,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 			return res, 0, ""
 		}
 		res.Step = "sign-in"
-		res.LoginHint = ar.LoginHint
+		res.LoginHint, _ = parseLoginHint(ar.LoginHint)
 		return res, 0, ""
 	}
 	// Several accounts signed in (or the app asks, or it suggested an account
@@ -128,7 +128,7 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 	// was chosen already (flow).
 	if !ar.AccountChosen && !promptNone &&
 		(slices.Contains(ar.Prompt, "select_account") || len(a.signedIn(r)) > 1 ||
-			(ar.LoginHint != "" && !strings.EqualFold(cur.user.Email, ar.LoginHint))) {
+			(ar.LoginHint != "" && !hintMatches(ar.LoginHint, cur.user))) {
 		res.Step = "choose"
 		return res, 0, ""
 	}
@@ -359,9 +359,11 @@ func (a *API) useHintedAccount(w http.ResponseWriter, r *http.Request, authReque
 	}
 	all := a.signedIn(r)
 	for i, c := range all {
-		if !strings.EqualFold(c.user.Email, strings.TrimSpace(ar.LoginHint)) {
+		if !hintMatches(ar.LoginHint, c.user) {
 			continue
 		}
+		// In the organisation the hint names, if any.
+		a.useHintedOrganisation(r, c, ar.LoginHint)
 		tokens := []string{c.token}
 		for j, other := range all {
 			if j != i {

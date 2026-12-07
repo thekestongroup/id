@@ -15,6 +15,7 @@ import { api, type Notification } from '../../lib/api'
 import { footer } from '../../lib/footer'
 import { invitations, loadInvitations } from '../../lib/guests'
 import { me, signOut } from '../../lib/session'
+import { launcherApps, loadLauncher, loginHintFor } from '../../lib/launcher'
 import idLogo from '../../assets/brand/id-logo.svg'
 
 const { t } = useI18n()
@@ -78,6 +79,11 @@ onMounted(() => {
 })
 onUnmounted(() => clearInterval(timer))
 
+// The launcher: the apps this account can use. Just Keston ID until they load.
+const ownApp = { id: 'id', label: 'Keston ID', href: '/account', icon: 'id' }
+onMounted(loadLauncher)
+watch(() => me.value?.activeOrganisation?.id, (now, before) => before !== undefined && now !== before && loadLauncher())
+
 const nav = computed<SidebarSection[]>(() => [
   {
     label: 'Account',
@@ -85,7 +91,8 @@ const nav = computed<SidebarSection[]>(() => [
       { label: 'Overview', icon: House, to: '/account' },
       { label: 'Security', icon: ShieldCheck, to: '/account/security' },
       { label: 'Connected apps', icon: AppWindow, to: '/account/apps' },
-      { label: t('appRequests.nav'), icon: PackagePlus, to: '/account/requests' },
+      // Personal accounts have no organisation to ask for apps.
+      ...(me.value?.user.personal ? [] : [{ label: t('appRequests.nav'), icon: PackagePlus, to: '/account/requests' }]),
     ].map((item) => ({ ...item, active: route.path === item.to })),
   },
 ])
@@ -100,7 +107,7 @@ const nav = computed<SidebarSection[]>(() => [
     :user="me.user"
     :link-component="RouterLink"
     :footer="footer"
-    :launcher="{ current: 'id' }"
+    :launcher="{ current: 'id', apps: launcherApps ?? [ownApp], loginHint: loginHintFor(me) }"
     :header="{ logo: idLogo }"
     @account-settings="router.push('/account')"
     @switch-account="router.push('/choose-account')"

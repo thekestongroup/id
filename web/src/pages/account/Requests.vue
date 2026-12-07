@@ -3,8 +3,10 @@ import { AppWindow } from '@lucide/vue'
 import { Avatar, Badge, Button, Card, EmptyState, PageHeader, Spinner, formatDate, useNotifications, PageSection } from '@thekestongroup/ui'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import RequestAccessForm from '../../components/RequestAccessForm.vue'
 import { api, type AppRequest, type ClientView } from '../../lib/api'
+import { me } from '../../lib/session'
 
 /**
  * Apps your organisation has that you can't use yet (ask for one, with a
@@ -17,7 +19,12 @@ const apps = ref<ClientView[]>()
 const asking = ref<string>()
 const withdrawing = ref<string>()
 
+// Personal accounts have no organisation to ask: back to the overview.
+const router = useRouter()
+if (me.value?.user.personal) router.replace('/account')
+
 async function load() {
+  if (me.value?.user.personal) return
   ;[requests.value, apps.value] = await Promise.all([api.appRequests(), api.requestableApps()])
   // They're looking at the outcomes now.
   if (requests.value.some((r) => r.status !== 'pending' && !r.seen)) api.appRequestsSeen().catch(() => {})

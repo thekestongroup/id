@@ -1,0 +1,175 @@
+package api
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/thekestongroup/id/internal/clientip"
+	"github.com/thekestongroup/id/internal/principal"
+	"github.com/thekestongroup/id/internal/store"
+)
+
+// ── Login hints ──────────────────────────────────────────────────────────
+//
+// Apps pass the account to carry on as in login_hint: the email, and,
+// when it's using an organisation it's a guest in, that organisation's ID
+// after a "|": "jo@example.com|<organisation id>". The app launcher builds
+// them, so moving between Keston apps keeps the account and organisation.
+
+// parseLoginHint splits a login hint into the email and the organisation
+// ("" when it has none, or it isn't an ID).
+func parseLoginHint(hint string) (email, orgID string) {
+	hint = strings.TrimSpace(hint)
+	if i := strings.LastIndex(hint, "|"); i >= 0 {
+		if id := strings.TrimSpace(hint[i+1:]); store.IsUUID(id) {
+			return strings.TrimSpace(hint[:i]), id
+		}
+	}
+	return hint, ""
+}
+
+// hintMatches: the hint names this account (its email).
+func hintMatches(hint string, u *store.User) bool {
+	email, _ := parseLoginHint(hint)
+	return strings.EqualFold(email, u.Email)
+}
+
+// useHintedOrganisation: the hinted account carries on in the organisation
+// the hint names: its own, or one it's still a guest in.
+func (a *API) useHintedOrganisation(r *http.Request, c *current, hint string) {
+	_, orgID := parseLoginHint(hint)
+	if orgID == "" || c.session == nil {
+		return
+	}
+	ctx := r.Context()
+	switch {
+	case orgID == c.user.OrganisationID:
+		if c.session.OrganisationID != nil && a.store.SetSessionOrganisation(ctx, c.session.ID, nil) == nil {
+			c.session.OrganisationID = nil
+		}
+	case c.session.OrganisationID == nil || *c.session.OrganisationID != orgID:
+		if _, err := a.store.GuestIn(ctx, c.user.ID, orgID); err == nil &&
+			a.store.SetSessionOrganisation(ctx, c.session.ID, &orgID) == nil {
+			c.session.OrganisationID = &orgID
+		}
+	}
+}
+
+// ── App launcher ─────────────────────────────────────────────────────────
+
+// launcherApp is one app in the launcher (Keston UI's AppLauncherApp).
+type launcherApp struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Href  string `json:"href"`
+	// A Keston app's built-in icon (id, admin, work, utilities, design).
+	Icon string `json:"icon,omitempty"`
+	// Otherwise the app's own logo.
+	LogoURL string `json:"logoUrl,omitempty"`
+	// Signs in with Keston ID, so the launcher adds the login hint.
+	SignsIn bool `json:"signsIn"`
+}
+
+// Keston apps with an icon in Keston UI's launcher.
+var builtInLauncherIcons = map[string]bool{"id": true, "admin": true, "work": true}
+
+// GET /v1/me/launcher: the apps for the launcher (the grid button in every
+// Keston app's header). Keston ID, then the apps their organisation shows
+// them (Keston Admin → Apps: on by default or for their groups, forced or
+// added, and not removed by them) that they can sign in to: licensed, not
+// turned off for them, and taking their kind of account. Keston Admin for
+// people with something to manage there (unless turned off for them). Keston staff also get the
+// sites that don't sign in (Utilities, Keston UI).
+func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
+	cur := from(r)
+	ctx := r.Context()
+	u := cur.user
+	out := []launcherApp{{ID: "id", Label: "Keston ID", Href: a.cfg.Issuer, Icon: "id", SignsIn: true}}
+
+	eff, err := a.store.EffectiveAppsFrom(ctx, u, clientip.From(r))
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	removed, err := a.store.RemovedApps(ctx, u.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	all, err := a.store.ClientsFor(ctx, u.OrganisationID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	for i := range all {
+		c := &all[i]
+		mode := eff[c.ID]
+		if c.RetiredAt != nil || mode == store.AppDisabled {
+			continue
+		}
+		if c.ID == "admin" {
+			// Not an app organisations hand out: there for anyone with
+			// something to manage, unless turned off for them.
+			if !a.managesSomething(r, u) {
+				continue
+			}
+		} else if !(mode == store.AppForced || (mode == store.AppEnabled && !removed[c.ID])) {
+			continue
+		}
+		if ok, err := a.store.Licensed(ctx, u, c.ID); err != nil {
+			serverError(w, r, err)
+			return
+		} else if !ok {
+			continue
+		}
+		home := appHome(c)
+		if home == "" {
+			continue
+		}
+		app := launcherApp{ID: c.ID, Label: c.Name, Href: home, SignsIn: true}
+		if builtInLauncherIcons[c.ID] {
+			app.Icon = c.ID
+		} else {
+			app.LogoURL = c.LogoURL
+		}
+		out = append(out, app)
+	}
+	if u.PlatformAdmin && !u.IsSupport() {
+		out = append(out,
+			launcherApp{ID: "utilities", Label: "Utilities", Href: "https://utilities.keston.co", Icon: "utilities"},
+			launcherApp{ID: "design", Label: "Keston UI", Href: "https://ui.keston.co", Icon: "design"})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// managesSomething: Keston Admin has something for them: Keston staff, or
+// a permission in their organisation or one they're a guest in.
+func (a *API) managesSomething(r *http.Request, u *store.User) bool {
+	if u.PlatformAdmin || len(principal.From(r.Context()).Perms) > 0 {
+		return true
+	}
+	orgs, err := a.store.MyOrganisations(r.Context(), u)
+	if err != nil {
+		return false
+	}
+	for _, o := range orgs {
+		if o.Home {
+			continue
+		}
+		if perms, err := a.store.PermissionsIn(r.Context(), u, o.ID); err == nil && len(perms) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// appHome: where an app starts: the site its first redirect URI is on.
+func appHome(c *store.Client) string {
+	for _, raw := range c.RedirectURIs {
+		if u, err := url.Parse(raw); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
+			return u.Scheme + "://" + u.Host
+		}
+	}
+	return ""
+}

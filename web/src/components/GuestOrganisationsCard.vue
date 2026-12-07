@@ -11,7 +11,8 @@ const { t } = useI18n()
 
 /**
  * Your organisations: your home one, the ones you're a guest in (with
- * Leave), and invitations waiting for an answer.
+ * Leave), and invitations waiting for an answer. A personal account has no
+ * home organisation, only guest ones.
  */
 const { notify } = useNotifications()
 
@@ -22,6 +23,8 @@ async function load() {
 onMounted(load)
 
 const home = computed(() => me.value?.user.organisation ?? '')
+// A personal account has no home organisation: it can only be a guest.
+const personal = computed(() => !!me.value?.user.personal)
 
 const leaving = ref<Guest>()
 const leavingOpen = computed({ get: () => !!leaving.value, set: (v) => !v && (leaving.value = undefined) })
@@ -60,20 +63,25 @@ async function answer(g: Guest, accept: boolean) {
 </script>
 
 <template>
-  <Card :title="t('guests.card.title')" :description="t('guests.card.description', { home })">
+  <Card
+    :title="t('guests.card.title')"
+    :description="personal ? t('guests.card.personalDescription') : t('guests.card.description', { home })"
+  >
     <ul class="flex flex-col divide-y divide-ink/10">
-      <li class="flex items-center gap-3 py-3 first:pt-0">
+      <li v-if="!personal" class="flex items-center gap-3 py-3 first:pt-0">
         <Building2 class="size-5 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1 truncate font-bold">{{ home }}</span>
         <Badge size="sm" color="primary">{{ t('guests.card.home') }}</Badge>
       </li>
-      <li v-for="g in guestIn" :key="g.id" class="flex items-center gap-3 py-3">
+      <li v-for="g in guestIn" :key="g.id" class="flex items-center gap-3 py-3 first:pt-0">
         <Building2 class="size-5 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1 truncate font-bold">{{ g.organisationName }}</span>
         <Badge size="sm" color="blue">{{ t('guests.card.guest') }}</Badge>
         <Button size="sm" @click="leaving = g">{{ t('guests.card.leave') }}<span class="sr-only"> {{ g.organisationName }}</span></Button>
       </li>
-      <li v-if="!guestIn.length" class="py-3 text-sm text-ink/65 last:pb-0">{{ t('guests.card.none') }}</li>
+      <li v-if="!guestIn.length" class="py-3 text-sm text-ink/65 first:pt-0 last:pb-0">
+        {{ personal ? t('guests.card.personalNone') : t('guests.card.none') }}
+      </li>
     </ul>
 
     <template v-if="invitations.length">

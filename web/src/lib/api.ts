@@ -150,8 +150,23 @@ export interface WorkProfile {
   attributes: { key: string; label: string; type: string; value: string | number | boolean }[]
 }
 
+/** One app in the launcher, as Keston ID lists it. */
+export interface LauncherApp {
+  id: string
+  label: string
+  href: string
+  /** A Keston app's built-in icon. */
+  icon?: string
+  /** Otherwise the app's own logo. */
+  logoUrl?: string
+  signsIn: boolean
+}
+
 export interface Me {
-  user: UserView
+  /** personal: a personal account (no organisation of its own; it can only be a guest in organisations). */
+  user: UserView & { personal?: boolean }
+  /** The organisation this account is using: its own, or one it's a guest in (chosen in the account chooser). */
+  activeOrganisation: { id: string; name: string; kind: 'home' | 'guest' | 'support' }
   username: string
   domain: string
   editable: Editable
@@ -369,6 +384,8 @@ export const api = {
     request<Flow>('POST', '/api/accounts/switch', { id: row.id, organisationId: row.organisationId, support: row.support, authRequestID }),
 
   me: () => request<Me>('GET', '/v1/me'),
+  /** The apps for the header's launcher: the ones this account can use. */
+  launcher: () => request<LauncherApp[]>('GET', '/v1/me/launcher'),
   updateProfile: (changes: Record<string, string>) => request<UserView>('PATCH', '/v1/me', changes),
   removePicture: () => request<void>('DELETE', '/v1/me/picture', {}),
   /** Uploads a profile picture (PNG, JPEG or GIF, under 2 MB). */

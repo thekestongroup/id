@@ -2,6 +2,7 @@ import { nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { api } from './lib/api'
 import { loadMe, me } from './lib/session'
+import { parseLoginHint } from './lib/launcher'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -73,14 +74,23 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   // ?login_hint=email (e.g. from another Keston app's launcher): if that
   // account is signed in to this browser, use it, then drop the hint.
-  const hint = typeof to.query.login_hint === 'string' ? to.query.login_hint.trim().toLowerCase() : ''
-  if (hint) {
+  const hint = typeof to.query.login_hint === 'string' ? parseLoginHint(to.query.login_hint) : undefined
+  if (hint?.email) {
     const { login_hint: _, ...query } = to.query
+    const email = hint.email.toLowerCase()
     try {
-      // The account's own row; it stays in whichever organisation it's using.
+      // The row for the organisation the hint names (one it's a guest in),
+      // otherwise the account's own row: it stays in whichever organisation
+      // it's using.
       const rows = await api.accounts()
-      const account = rows.find((a) => a.kind === 'home' && a.email.toLowerCase() === hint)
-      if (account && !rows.some((a) => a.id === account.id && a.active)) {
+      const account =
+        (hint.organisationId &&
+          rows.find((a) => a.kind !== 'support' && a.email.toLowerCase() === email && a.organisationId === hint.organisationId)) ||
+        rows.find((a) => a.kind === 'home' && a.email.toLowerCase() === email)
+      // With an organisation: that row. Without: the account, in whichever
+      // organisation it's using.
+      const using = hint.organisationId ? account?.active : rows.some((a) => a.id === account?.id && a.active)
+      if (account && !using) {
         await api.switchAccount(account)
         me.value = undefined
       }
