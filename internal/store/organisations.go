@@ -33,18 +33,21 @@ type Organisation struct {
 	VerifiedAt *time.Time `json:"verifiedAt,omitempty"`
 	// Its people may be guests in other organisations (Security).
 	AllowGuests bool `json:"allowGuests"`
+	// The hidden organisation every personal account belongs to (see
+	// migration 0081): never shown or managed in Keston Admin.
+	IsPersonal bool `json:"-"`
 }
 
 const orgColumns = `id, name, domain, password_policy, profile_editing,
 	(SELECT count(*) FROM users u WHERE u.organisation_id = organisations.id AND u.support_for IS NULL
 		AND u.status <> 'deleted'), created_at,
-	is_platform, deletion_requested_at, delete_after, username_format, verified_at, allow_guests`
+	is_platform, deletion_requested_at, delete_after, username_format, verified_at, allow_guests, is_personal`
 
 func scanOrganisation(row pgx.Row) (*Organisation, error) {
 	var o Organisation
 	var raw, editing []byte
 	if err := row.Scan(&o.ID, &o.Name, &o.Domain, &raw, &editing, &o.UserCount, &o.CreatedAt, &o.IsPlatform,
-		&o.DeletionRequestedAt, &o.DeleteAfter, &o.UsernameFormat, &o.VerifiedAt, &o.AllowGuests); err != nil {
+		&o.DeletionRequestedAt, &o.DeleteAfter, &o.UsernameFormat, &o.VerifiedAt, &o.AllowGuests, &o.IsPersonal); err != nil {
 		return nil, notFound(err)
 	}
 	if err := json.Unmarshal(raw, &o.PasswordPolicy); err != nil {
@@ -59,7 +62,7 @@ func scanOrganisation(row pgx.Row) (*Organisation, error) {
 }
 
 func (s *Store) Organisations(ctx context.Context) ([]Organisation, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+orgColumns+` FROM organisations ORDER BY is_platform DESC, verified_at IS NOT NULL, name`)
+	rows, err := s.DB.Query(ctx, `SELECT `+orgColumns+` FROM organisations WHERE NOT is_personal ORDER BY is_platform DESC, verified_at IS NOT NULL, name`)
 	if err != nil {
 		return nil, err
 	}
@@ -74,6 +77,14 @@ func (s *Store) Organisations(ctx context.Context) ([]Organisation, error) {
 
 func (s *Store) OrganisationByID(ctx context.Context, id string) (*Organisation, error) {
 	return scanOrganisation(s.DB.QueryRow(ctx, `SELECT `+orgColumns+` FROM organisations WHERE id = $1`, id))
+}
+
+// PersonalOrganisationID is the hidden organisation personal accounts
+// belong to.
+func (s *Store) PersonalOrganisationID(ctx context.Context) (string, error) {
+	var id string
+	err := s.DB.QueryRow(ctx, `SELECT id::text FROM organisations WHERE is_personal`).Scan(&id)
+	return id, notFound(err)
 }
 
 // OrganisationByDomain: the organisation with this verified domain, primary
@@ -277,10 +288,13 @@ func (s *Store) CancelDeletion(ctx context.Context, orgID string) (bool, error) 
 // organisations, whose own rows (groups, apps, logs, support records…) go by
 // cascade. Both housekeeping and "delete now" use it.
 func deleteOrganisations(ctx context.Context, tx pgx.Tx, ids []string) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM users WHERE organisation_id = ANY($1::uuid[])`, ids); err != nil {
+	// Never the platform organisation, or the hidden one of personal
+	// accounts (which would delete everyone's personal account).
+	if _, err := tx.Exec(ctx, `DELETE FROM users WHERE organisation_id = ANY($1::uuid[])
+		AND organisation_id NOT IN (SELECT id FROM organisations WHERE is_platform OR is_personal)`, ids); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM organisations WHERE id = ANY($1::uuid[]) AND NOT is_platform`, ids)
+	_, err := tx.Exec(ctx, `DELETE FROM organisations WHERE id = ANY($1::uuid[]) AND NOT is_platform AND NOT is_personal`, ids)
 	return err
 }
 

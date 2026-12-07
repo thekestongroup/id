@@ -205,6 +205,34 @@ untouched (it only drops cookies, Origin and Referer), so admin actions are
 logged with the real address. Calls Keston Admin makes itself (not proxied
 requests) carry no such header and log the internal address.
 
+### Email and personal accounts
+
+Anyone can create a personal Keston account (`/sign-up`) with their own email
+address, and reset its password by email (`/forgot-password`). Personal
+accounts belong to one built-in, hidden organisation (migration 0081): it has
+no name or admins and never appears in Keston Admin. Organisation accounts
+are still made, and reset, by their organisation.
+
+Both need email, sent by `internal/mail`. Nothing else knows which service
+sends it, so changing provider is a settings change:
+
+| Setting | |
+|---|---|
+| `KESTON_ID_MAIL` | `ses` (Amazon SES API), `smtp` (any provider's SMTP relay) or `log` (default: written to the log). On an https issuer, sign-up and email resets stay off until it's `ses` or `smtp`. |
+| `KESTON_ID_MAIL_FROM` | Default `Keston ID <no-reply@id.keston.co>` |
+| `KESTON_ID_MAIL_REPLY_TO` | Optional |
+| `KESTON_ID_SES_REGION` | e.g. `eu-west-2` |
+| `KESTON_ID_SES_CONFIGURATION_SET` | Optional, e.g. `keston-id` (bounce and complaint tracking) |
+| `KESTON_ID_SES_ROLE_ARN` | An IAM role that trusts the Azure tenant, so no secret is stored: Keston ID's managed identity token (audience `api://AzureADTokenExchange`, or `KESTON_ID_SES_TOKEN_AUDIENCE`) is swapped at AWS STS for short-lived credentials. `AZURE_CLIENT_ID` picks the user-assigned identity. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Instead of the role: an IAM user's key with only `ses:SendEmail` |
+| `KESTON_ID_SMTP_HOST`, `_PORT` (587), `_USERNAME`, `_PASSWORD` | For `smtp`. TLS is required (STARTTLS, or implicit on 465). |
+| `KESTON_ID_TURNSTILE_SITE_KEY`, `KESTON_ID_TURNSTILE_SECRET` | Cloudflare Turnstile, the bot check on both pages. Unset: no check. |
+
+For SES with the role: in AWS IAM, add an OpenID Connect identity provider for
+`https://sts.windows.net/<tenant id>/` with audience `api://AzureADTokenExchange`,
+then a role it can assume (condition on the managed identity's object ID as
+`sub`) with `ses:SendEmail` on the `id.keston.co` identity.
+
 ### Command-line administration
 
 The binary has a few administrative commands. Locally use

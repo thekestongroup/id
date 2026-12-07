@@ -283,7 +283,9 @@ func (a *API) requireView(next http.Handler) http.Handler {
 			return
 		}
 		org, err := a.store.OrganisationByID(r.Context(), id)
-		if err != nil {
+		// The hidden organisation of personal accounts isn't managed by
+		// anyone, Keston staff included: it doesn't exist here.
+		if err != nil || org.IsPersonal {
 			writeError(w, http.StatusNotFound, "not_found", "That organisation doesn't exist.")
 			return
 		}

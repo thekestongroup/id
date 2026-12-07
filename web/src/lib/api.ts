@@ -254,6 +254,16 @@ export interface Notification {
   createdAt: string
 }
 
+export interface PublicSettings {
+  /** Anyone can create a personal account (and reset its password by email). */
+  personalSignUp: boolean
+  /** Cloudflare Turnstile's site key; empty: no bot check. */
+  turnstileSiteKey: string
+  passwordRules: PasswordRule[]
+  termsUrl: string
+  privacyUrl: string
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -317,6 +327,22 @@ export const api = {
     request<Flow>('GET', `/api/flow${authRequestID ? `?authRequestID=${encodeURIComponent(authRequestID)}` : ''}`),
   signIn: (email: string, password: string, authRequestID?: string) =>
     request<Flow>('POST', '/api/sign-in', { email, password, authRequestID }),
+  /** Before signing in: whether personal accounts can be created, the bot check's key, and their password rules. */
+  publicSettings: () => request<PublicSettings>('GET', '/api/public-settings'),
+  /** Creating a personal account: a code by email, then a name and password (signs in). */
+  signUpStart: (email: string, turnstileToken: string) =>
+    request<{ challengeId: string }>('POST', '/api/sign-up/start', { email, turnstileToken }),
+  signUpVerify: (challengeId: string, code: string) =>
+    request<void>('POST', '/api/sign-up/verify', { challengeId, code }),
+  signUpComplete: (challengeId: string, name: string, password: string, acceptTerms: boolean, authRequestID?: string) =>
+    request<Flow>('POST', '/api/sign-up/complete', { challengeId, name, password, acceptTerms, authRequestID }),
+  /** Resetting a personal account's password by email. An organisation's address gets its name instead. */
+  resetStart: (email: string, turnstileToken: string) =>
+    request<{ challengeId?: string; organisation?: string }>('POST', '/api/password-reset/start', { email, turnstileToken }),
+  resetVerify: (challengeId: string, code: string) =>
+    request<void>('POST', '/api/password-reset/verify', { challengeId, code }),
+  resetComplete: (challengeId: string, password: string) =>
+    request<void>('POST', '/api/password-reset/complete', { challengeId, password }),
   mfa: (code: string, kind: 'app' | 'backup', authRequestID?: string) =>
     request<Flow>('POST', '/api/mfa', { code, kind, authRequestID }),
   /** Signing in with a temporary access pass from an admin, instead of a password and MFA. */
