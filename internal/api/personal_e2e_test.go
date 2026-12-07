@@ -71,8 +71,41 @@ func TestCreatePersonalAccount(t *testing.T) {
 	}
 	complete["password"] = goodPassword
 	var o flowOut
-	if c := b.do("POST", "/sign-up/complete", complete, &o); c != 200 || (o.Step != "account" && o.Step != "actions") {
+	if c := b.do("POST", "/sign-up/complete", complete, &o); c != 200 {
 		t.Fatalf("complete: %d %+v", c, o)
+	}
+	// Signed in, and MFA is suggested, not required: they can skip it, and
+	// aren't asked again when they sign in.
+	wantActions(t, o, ActionMFA)
+	if !o.MFAOptional || o.MFAGraceUntil != nil {
+		t.Fatalf("MFA after sign-up: optional %v, grace until %v", o.MFAOptional, o.MFAGraceUntil)
+	}
+	var skipped flowOut
+	if c := b.do("POST", "/required/mfa/skip", map[string]string{}, &skipped); c != 200 || skipped.Step != "account" {
+		t.Fatalf("Skip for now: %d %+v", c, skipped)
+	}
+	if f := e.browser().signIn(email, goodPassword, ""); f.Step != "account" || len(f.Actions) > 0 {
+		t.Fatalf("next sign-in: %+v, want straight to the account", f)
+	}
+
+	// Not run by an organisation: they can change their name and picture
+	// (not their email), and there's no one to ask for apps.
+	var m struct {
+		User struct {
+			Personal bool `json:"personal"`
+		} `json:"user"`
+		Editable store.ProfileEditing `json:"editable"`
+	}
+	if c := b.do("GET", "/v1/me", nil, &m); c != 200 || !m.User.Personal ||
+		!m.Editable.Name || !m.Editable.Picture || m.Editable.Email || m.Editable.JobTitle {
+		t.Fatalf("/v1/me: %d %+v", c, m)
+	}
+	var apps []map[string]any
+	if c := b.do("GET", "/v1/me/requestable-apps", nil, &apps); c != 200 || len(apps) != 0 {
+		t.Fatalf("requestable apps: %d %d, want none", c, len(apps))
+	}
+	if c := b.do("POST", "/v1/me/app-requests", map[string]string{"clientId": "admin", "reason": "Please"}, nil); c != 403 {
+		t.Fatalf("app request: %d, want 403", c)
 	}
 	u, err := e.st.UserByEmail(context.Background(), email)
 	if err != nil {

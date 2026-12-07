@@ -274,19 +274,22 @@ type Session struct {
 	MFASkipped bool
 	// A rule (e.g. for an app) needed MFA here: set it up before going on.
 	MFAEnrolRequired bool
+	// Started by creating a personal account: setting up MFA is suggested
+	// once, and can be skipped.
+	MFASuggested bool
 	// The organisation chosen in the account chooser, one they're a guest
 	// in; nil for their own (home) organisation.
 	OrganisationID *string
 }
 
 const sessionColumns = `id, user_id, stage, amr, auth_time, user_agent, ip, created_at, last_seen_at, expires_at, mfa_skipped,
-	mfa_enrol_required, organisation_id::text`
+	mfa_enrol_required, mfa_suggested, organisation_id::text`
 
 func scanSession(row pgx.Row) (*Session, error) {
 	var x Session
 	if err := row.Scan(&x.ID, &x.UserID, &x.Stage, &x.AMR, &x.AuthTime, &x.UserAgent, &x.IP, &x.CreatedAt,
 		&x.LastSeenAt, &x.ExpiresAt, &x.MFASkipped, &x.MFAEnrolRequired,
-		&x.OrganisationID); err != nil {
+		&x.MFASuggested, &x.OrganisationID); err != nil {
 		return nil, notFound(err)
 	}
 	return &x, nil

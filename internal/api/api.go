@@ -73,6 +73,7 @@ func (a *API) MeRoutes() http.Handler {
 	r.Get("/", a.me)
 	r.Patch("/", a.updateProfile)
 	r.Get("/apps", a.apps)
+	r.Get("/launcher", a.launcher)
 	r.Delete("/apps/{clientID}", a.revokeApp)
 	a.appRequestRoutes(r)
 	r.Get("/sessions", a.sessions)

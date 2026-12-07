@@ -61,6 +61,12 @@ func (s *Store) SignInState(ctx context.Context, u *User, sc SignInContext) (*Si
 	return &st, nil
 }
 
+// SuggestMFA: offer to set up MFA in this session (a new personal account).
+func (s *Store) SuggestMFA(ctx context.Context, sessionID string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE sessions SET mfa_suggested = TRUE WHERE id = $1`, sessionID)
+	return err
+}
+
 // SkipMFAForNow: "Not now" to setting up MFA, for the rest of this session
 // (only during the grace period).
 func (s *Store) SkipMFAForNow(ctx context.Context, sessionID string) error {

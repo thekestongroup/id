@@ -173,3 +173,74 @@ func TestExpiredChoiceIsResumed(t *testing.T) {
 		t.Fatalf("again: %+v, want choose", o)
 	}
 }
+
+// A login hint can name the organisation as well ("email|organisation id",
+// from the app launcher): the account carries on in that organisation (one
+// it's a guest in, or back to its own), so moving between apps keeps it.
+func TestLoginHintNamesTheOrganisation(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	home, _ := e.st.OrganisationByID(ctx, e.orgID)
+	if err := e.st.SetAllowGuests(ctx, home.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	bob := e.user("hint-bob")
+	domain := "hint-" + strings.ToLower(secret.Token()[:8]) + ".test"
+	org, admin, err := e.st.CreateOrganisation(ctx, "Hint Guest Org", domain, store.NewUser{
+		Email: "admin@" + domain, Name: "Gail Admin", PasswordHash: secret.HashPassword(goodPassword)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	guestOrg := org.ID
+	g, err := e.st.InviteGuest(ctx, org, bob.Email, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.RespondToInvitation(ctx, g.ID, bob.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	client := &store.Client{ID: "hint-org-app-" + secret.Token()[:6], Name: "Test app", Publisher: "Test",
+		Verification: "none", RedirectURIs: []string{"https://app.test/auth/callback"}, RequiredScopes: []string{"openid"},
+		OptionalScopes: []string{}, PostLogoutRedirectURIs: []string{}, SkipConsent: true}
+	if err := e.st.UpsertClient(ctx, client, new(string)); err != nil {
+		t.Fatal(err)
+	}
+	b := e.browser()
+	b.signIn(bob.Email, goodPassword, "")
+	active := func(hint string) string {
+		t.Helper()
+		ar, err := e.st.CreateAuthRequest(ctx, &store.AuthRequest{ClientID: client.ID, RedirectURI: "https://app.test/auth/callback",
+			Scopes: []string{"openid"}, ResponseType: "code", Prompt: []string{}, AMR: []string{}, LoginHint: hint}, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var o struct {
+			Step string `json:"step"`
+		}
+		if code := b.do("GET", "/flow?authRequestID="+ar.ID, nil, &o); code != 200 || o.Step != "redirect" {
+			t.Fatalf("hint %q: %d %+v, want redirect", hint, code, o)
+		}
+		var me struct {
+			ActiveOrganisation struct {
+				ID   string `json:"id"`
+				Kind string `json:"kind"`
+			} `json:"activeOrganisation"`
+		}
+		b.do("GET", "/v1/me", nil, &me)
+		return me.ActiveOrganisation.Kind + ":" + me.ActiveOrganisation.ID
+	}
+	if got := active(bob.Email + "|" + guestOrg); got != "guest:"+guestOrg {
+		t.Fatalf("hinted guest organisation: active %s", got)
+	}
+	if got := active(bob.Email); got != "guest:"+guestOrg {
+		t.Fatalf("email only: active %s, want it to stay in the guest organisation", got)
+	}
+	if got := active(bob.Email + "|" + home.ID); got != "home:"+home.ID {
+		t.Fatalf("hinted home organisation: active %s", got)
+	}
+	// An organisation they aren't a guest in: their own, unchanged.
+	other := "00000000-0000-4000-8000-000000000000"
+	if got := active(bob.Email + "|" + other); got != "home:"+home.ID {
+		t.Fatalf("hinted unknown organisation: active %s", got)
+	}
+}

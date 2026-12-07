@@ -23,7 +23,8 @@ import (
 // the app, someone may have to:
 //   - "password": choose a new password (an admin asked them to)
 //   - "mfa": set up MFA (their organisation or a group requires it, or they
-//     signed in with an access pass)
+//     signed in with an access pass), or, just after creating a personal
+//     account, suggested and skippable
 //   - "terms": agree to The Keston Group's terms and privacy policy (the
 //     first time, and again when either changes; legal.go). First, before
 //     the others.
@@ -65,8 +66,7 @@ func (a *API) requiredActions(ctx context.Context, cur *current, sc store.SignIn
 	}
 	// After an access pass, MFA is set up again (they may have lost their
 	// phone), whatever was there before.
-	viaPass := slices.Contains(cur.session.AMR, amrAccessPass) &&
-		!slices.Contains(cur.session.AMR, "otp") && !slices.Contains(cur.session.AMR, "hwk")
+	viaPass := viaAccessPass(cur.session)
 	hasMFA, err := a.store.HasMFA(ctx, cur.user)
 	if err != nil {
 		return nil, err
@@ -91,15 +91,33 @@ func (a *API) requiredActions(ctx context.Context, cur *current, sc store.SignIn
 		if st.MFADeadline == nil || !time.Now().Before(*st.MFADeadline) || !cur.session.MFASkipped {
 			out = append(out, ActionMFA)
 		}
+	case cur.session.MFASuggested && !hasMFA && !cur.session.MFASkipped:
+		// A new personal account: suggested once, "Skip for now".
+		out = append(out, ActionMFA)
 	}
 	return out, nil
+}
+
+// viaAccessPass: signed in with a temporary access pass and no MFA since.
+func viaAccessPass(sess *store.Session) bool {
+	return slices.Contains(sess.AMR, amrAccessPass) &&
+		!slices.Contains(sess.AMR, "otp") && !slices.Contains(sess.AMR, "hwk")
+}
+
+// mfaOptional: setting up MFA is only suggested here (a new personal
+// account), nothing requires it, so they can skip it.
+func (a *API) mfaOptional(ctx context.Context, cur *current) bool {
+	if !cur.session.MFASuggested || cur.session.MFAEnrolRequired || viaAccessPass(cur.session) {
+		return false
+	}
+	st, err := a.store.SignInState(ctx, cur.user, store.SignInContext{})
+	return err == nil && !st.MFARequired
 }
 
 // mfaGraceUntil: when setting up MFA becomes compulsory for them, if they
 // can still put it off ("Not now"); nil if they can't.
 func (a *API) mfaGraceUntil(ctx context.Context, cur *current) *time.Time {
-	if cur.user.IsSupport() || (slices.Contains(cur.session.AMR, amrAccessPass) &&
-		!slices.Contains(cur.session.AMR, "otp") && !slices.Contains(cur.session.AMR, "hwk")) {
+	if cur.user.IsSupport() || viaAccessPass(cur.session) {
 		return nil
 	}
 	st, err := a.store.SignInState(ctx, cur.user, store.SignInContext{})
@@ -110,7 +128,8 @@ func (a *API) mfaGraceUntil(ctx context.Context, cur *current) *time.Time {
 }
 
 // POST /api/required/mfa/skip {authRequestID}: "Not now", during the grace
-// period. They're asked again next time they sign in.
+// period (they're asked again next time they sign in), or "Skip for now"
+// when it's only suggested (a new personal account: not asked again).
 func (a *API) requiredMFASkip(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		AuthRequestID string `json:"authRequestID"`
@@ -123,7 +142,7 @@ func (a *API) requiredMFASkip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if a.mfaGraceUntil(ctx, cur) == nil {
+	if a.mfaGraceUntil(ctx, cur) == nil && !a.mfaOptional(ctx, cur) {
 		writeError(w, http.StatusConflict, "required", "Your organisation requires MFA now. Set it up to continue.")
 		return
 	}

@@ -65,6 +65,8 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 			"platformAdmin": u.PlatformAdmin, "status": u.Status, "mfa": u.TOTPEnabled || passkeys > 0, "passkeys": passkeys,
 			"createdAt": u.CreatedAt, "passwordChangedAt": u.PasswordChangedAt,
 			"support": u.IsSupport(), "expiresAt": u.ExpiresAt,
+			// A personal account: no organisation of its own, only guest ones.
+			"personal": org.IsPersonal,
 		},
 		"organisation":  org,
 		"permissions":   principal.From(r.Context()).Perms.List(),

@@ -138,6 +138,7 @@ type flowOut struct {
 	Message  string   `json:"message"`
 	// Setting up MFA can be put off until then.
 	MFAGraceUntil *time.Time    `json:"mfaGraceUntil"`
+	MFAOptional   bool          `json:"mfaOptional"`
 	PasswordRules []policy.Rule `json:"passwordRules"`
 }
 

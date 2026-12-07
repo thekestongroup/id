@@ -14,6 +14,8 @@ const { t } = useI18n()
 const { notify } = useNotifications()
 
 const user = computed(() => me.value!.user)
+// A personal account: no organisation of its own, so nothing restricted by one.
+const personal = computed(() => !!user.value.personal)
 // What the organisation lets this person change themselves.
 const editable = computed(() => me.value!.editable)
 const canEdit = computed(() => Object.values(editable.value).some(Boolean))
@@ -30,7 +32,9 @@ const workDetails = computed(() => {
   return rows.filter((r) => r.value)
 })
 const profileNote = computed(() =>
-  !canEdit.value
+  personal.value
+    ? undefined
+    : !canEdit.value
     ? 'Your organisation has restricted changing these.'
     : editable.value.name && editable.value.email && editable.value.picture
       ? undefined
@@ -40,7 +44,7 @@ const editing = ref(false)
 const details = computed(() => [
   { label: 'Name', value: user.value.name },
   { label: 'Email', value: user.value.email, description: 'You sign in with this.' },
-  { label: 'Organisation', value: user.value.organisation },
+  ...(personal.value ? [] : [{ label: 'Organisation', value: user.value.organisation }]),
   { label: 'Account ID', value: user.value.id, description: 'Quote this if you contact support.' },
 ])
 

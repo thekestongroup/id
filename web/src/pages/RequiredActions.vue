@@ -24,7 +24,8 @@ import { useFlow } from '../lib/useFlow'
  * Required actions, after the password (and MFA, or an access pass) and
  * before the app: agree to the terms and privacy policy (the first time, or
  * when one changes), choose a new password (an admin asked), then set up MFA
- * (the organisation requires it, or they signed in with an access pass).
+ * (the organisation requires it, or they signed in with an access pass;
+ * suggested, and skippable, just after creating a personal account).
  * One at a time; the server says what's left.
  */
 const router = useRouter()
@@ -134,6 +135,8 @@ const graceUntil = computed(() =>
     ? new Date(flow.value.mfaGraceUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
     : undefined,
 )
+// A new personal account: MFA is suggested, and they can skip it.
+const optional = computed(() => !!flow.value?.mfaOptional)
 const skipStatus = ref<ButtonStatus>('idle')
 async function skip() {
   skipStatus.value = 'loading'
@@ -238,7 +241,11 @@ async function enable(value = code.value) {
         <div v-else class="flex flex-col gap-4">
           <div class="flex flex-col gap-1">
             <h1 tabindex="-1" class="text-xl font-bold outline-none">Set up MFA</h1>
-            <p v-if="graceUntil" class="text-sm text-ink/65">
+            <p v-if="optional" class="text-sm text-ink/65">
+              We recommend turning on MFA. Add Keston ID to an authenticator app on your phone, like Google
+              Authenticator, Microsoft Authenticator or 1Password, and you'll enter a code from it when you sign in.
+            </p>
+            <p v-else-if="graceUntil" class="text-sm text-ink/65">
               Your organisation requires MFA from {{ graceUntil }}. Set it up now: add Keston ID to an authenticator
               app on your phone, like Google Authenticator, Microsoft Authenticator or 1Password. You'll enter a code
               from it when you sign in.
@@ -281,7 +288,8 @@ async function enable(value = code.value) {
               <Button type="submit" variant="primary" :disabled="codeStatus === 'loading'">Turn on MFA</Button>
             </form>
           </template>
-          <Button v-if="graceUntil" :status="skipStatus" loading-text="Continuing" @click="skip">
+          <Button v-if="optional" :status="skipStatus" loading-text="Continuing" @click="skip">Skip for now</Button>
+          <Button v-else-if="graceUntil" :status="skipStatus" loading-text="Continuing" @click="skip">
             Not now, remind me next time
           </Button>
         </div>
