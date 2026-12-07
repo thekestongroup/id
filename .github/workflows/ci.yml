@@ -2,7 +2,8 @@ name: CI
 
 # Runs on every pull request and on pushes to main. Read-only, with no Azure
 # access: it checks the code and confirms the image builds, but pushes nothing.
-# `Checks` and `Image builds` are the status checks to require on main.
+# `Checks`, `End-to-end tests` and `Image builds` are the status checks to
+# require on main.
 
 on:
   push:
@@ -78,6 +79,40 @@ jobs:
       - name: Go vulnerability check
         working-directory: .
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  # The end-to-end tests (build tag e2e): the API, Keston Admin's API, OIDC
+  # and SAML against a real Postgres, fresh on every run, so a test that only
+  # passes on a database left over from an earlier run fails here.
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # The same Postgres as production (17). Started by hand rather than as a
+      # service so it can allow more connections: each test opens a pool.
+      - name: Start Postgres
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_USER=keston -e POSTGRES_PASSWORD=keston \
+            -e POSTGRES_DB=keston_test postgres:17-alpine -c max_connections=500
+          for i in $(seq 1 30); do docker exec pg pg_isready -U keston -d keston_test && break; sleep 1; done
+
+      # The Go packages embed web/dist; these tests don't need the real app.
+      - name: Placeholder web build
+        run: mkdir -p web/dist && echo '<!doctype html><title>Keston ID</title>' > web/dist/index.html
+
+      # One package at a time: they share the database.
+      - name: Go test (e2e)
+        env:
+          KESTON_ID_TEST_DATABASE_URL: postgres://keston:keston@localhost:5432/keston_test?sslmode=disable
+          KESTON_TEST_DB: postgres://keston:keston@localhost:5432/keston_test?sslmode=disable
+          KESTON_TEST_DATABASE_URL: postgres://keston:keston@localhost:5432/keston_test?sslmode=disable
+        run: go test -tags e2e -p 1 -count=1 ./...
 
   image:
     name: Image builds

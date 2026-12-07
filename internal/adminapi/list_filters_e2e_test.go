@@ -52,6 +52,13 @@ func TestUsersListFilters(t *testing.T) {
 		VALUES ('work', 'Keston Work', 'The Keston Group', '{}', true) ON CONFLICT (id) DO UPDATE SET builtin = true`); err != nil {
 		t.Fatal(err)
 	}
+	// The first admin gets every product, but setup made them before this
+	// one existed (on a fresh database): give it to them as their
+	// organisation's creation would have.
+	if _, err := e.st.DB.Exec(ctx, `INSERT INTO user_licences (user_id, client_id) VALUES ($1, 'work')
+		ON CONFLICT DO NOTHING`, admin.ID); err != nil {
+		t.Fatal(err)
+	}
 	ann, ben, cal := e.user("ann", "member"), e.user("ben", "member"), e.user("cal", "member")
 	staff := e.group("Staff")
 	for _, u := range []*store.User{ann, ben} {

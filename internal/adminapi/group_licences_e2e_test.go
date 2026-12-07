@@ -26,6 +26,13 @@ func TestGroupLicensing(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := e.admin() // has a direct "work" licence: one seat
+	// The first admin gets every product, but setup made them before this
+	// one existed (on a fresh database): give it to them as their
+	// organisation's creation would have.
+	if _, err := e.st.DB.Exec(ctx, `INSERT INTO user_licences (user_id, client_id) VALUES ($1, 'work')
+		ON CONFLICT DO NOTHING`, admin.ID); err != nil {
+		t.Fatal(err)
+	}
 	a, b, c, d := e.user("a", "member"), e.user("b", "member"), e.user("c", "member"), e.user("d", "member")
 	g := e.group("Teachers")
 
@@ -212,8 +219,10 @@ func TestGroupLicensing(t *testing.T) {
 		t.Fatalf("clear group licences: %d %s", code, raw)
 	}
 	expectLicensed("a")
-	if l, _ := e.st.Licences(ctx, admin.ID); !slices.Equal(l, []string{"work"}) {
-		t.Errorf("admin: %v", l)
+	// Their direct licence stays (they may have other products too, from
+	// whatever else is in the database).
+	if l, _ := e.st.Licences(ctx, admin.ID); !slices.Contains(l, "work") {
+		t.Errorf("admin: %v, want work", l)
 	}
 }
 
