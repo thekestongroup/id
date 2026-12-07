@@ -234,8 +234,11 @@ func securityHeaders(next http.Handler) http.Handler {
 // only from this origin, no plugins, no inline script. Images may also come
 // from any https:// address, for the logo of the app someone is signing in
 // to (set by its admins in Keston Admin, https only); the page loads it with
-// no referrer. Violations are POSTed to /csp-report and logged.
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; " +
+// no referrer. Cloudflare Turnstile (the bot check on creating an account
+// and resetting a password) loads its script and frame from
+// challenges.cloudflare.com. Violations are POSTed to /csp-report and logged.
+const csp = "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; style-src 'self'; " +
+	"img-src 'self' data: blob: https:; frame-src https://challenges.cloudflare.com; " +
 	"font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; " +
 	"base-uri 'none'; object-src 'none'; frame-ancestors 'none'; report-uri /csp-report"
 

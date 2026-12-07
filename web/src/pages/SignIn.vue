@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, KeyRound, Lock, Mail } from '@lucide/vue'
 import { Button, type ButtonStatus, Divider, Input, InputPassword, Link } from '@thekestongroup/ui'
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import FlowState from '../components/FlowState.vue'
 import KestonIdPage from '../components/KestonIdPage.vue'
@@ -93,6 +93,17 @@ onBeforeUnmount(() => autofill?.abort())
 // Accounts already signed in to this browser (e.g. they came here with "Use
 // a different account"): a link back to choosing one of them.
 const signedInCount = ref(0)
+// Anyone can create a personal account, unless this app only takes
+// organisation accounts (e.g. Keston Admin).
+const canSignUp = ref(false)
+onMounted(async () => {
+  const settings = await api.publicSettings().catch(() => undefined)
+  canSignUp.value = !!settings?.personalSignUp
+})
+const offerSignUp = computed(
+  () => canSignUp.value && !client.value?.organisationId && client.value?.accounts !== 'organisation'
+)
+
 onMounted(async () => {
   signedInCount.value = new Set((await api.accounts().catch(() => [])).filter((a) => a.id).map((a) => a.id)).size
 })
@@ -151,6 +162,11 @@ onMounted(async () => {
               Sign in with a passkey
             </Button>
           </template>
+
+          <p v-if="offerSignUp" class="text-center text-sm">
+            New to Keston?
+            <Link :as="RouterLink" :to="{ path: '/sign-up', query: authRequestID ? { authRequestID } : {} }">Create an account</Link>
+          </p>
         </SplitCard>
       </div>
     </FlowState>

@@ -45,6 +45,11 @@ export const router = createRouter({
     },
     { path: '/consent', component: () => import('./pages/Consent.vue'), meta: { title: 'Allow access' } },
     {
+      path: '/sign-up',
+      component: () => import('./pages/SignUp.vue'),
+      meta: { title: 'Create a Keston account' },
+    },
+    {
       path: '/forgot-password',
       component: () => import('./pages/ForgotPassword.vue'),
       meta: { title: 'Forgotten your password?' },

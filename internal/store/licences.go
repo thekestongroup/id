@@ -393,7 +393,11 @@ func (s *Store) Licensed(ctx context.Context, u *User, clientID string) (bool, e
 		return true, nil
 	}
 	var ok bool
+	// Personal accounts have no organisation to give them licences: they can
+	// use every Keston product that takes personal accounts.
 	err := s.DB.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM clients WHERE id = $2 AND builtin)
+		OR (EXISTS (SELECT 1 FROM organisations WHERE id = $3 AND is_personal)
+			AND EXISTS (SELECT 1 FROM clients WHERE id = $2 AND accounts <> 'organisation'))
 		OR EXISTS (SELECT 1 FROM user_licences WHERE user_id = $1 AND client_id = $2)
 		OR EXISTS (SELECT 1 FROM effective_licences WHERE organisation_id = $3 AND user_id = $1 AND client_id = $2
 			AND licensed)`, u.ID, clientID, u.OrganisationID).Scan(&ok)

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"github.com/thekestongroup/id/internal/clientip"
 	"github.com/thekestongroup/id/internal/legal"
+	"github.com/thekestongroup/id/internal/mail"
+	"github.com/thekestongroup/id/internal/turnstile"
 	"os"
 	"strings"
 	"time"
@@ -51,6 +53,15 @@ type Config struct {
 	// (tests that aren't about it).
 	TermsVersion   string
 	PrivacyVersion string
+	// Anyone can create a personal account, and personal accounts can reset
+	// their password by email.
+	PersonalSignUp bool
+	// Sends Keston ID's emails (KESTON_ID_MAIL…: see package mail). Nil:
+	// written to the log.
+	Mail mail.Sender
+	// The bot check on creating an account and resetting a password
+	// (KESTON_ID_TURNSTILE_…). Nil or without keys: no check.
+	Turnstile *turnstile.Checker
 }
 
 func Load() (*Config, error) {
@@ -109,6 +120,17 @@ func Load() (*Config, error) {
 		return nil, errors.New("KESTON_ID_SECRET_KEY must be 32 bytes, base64 encoded")
 	}
 	copy(c.SecretKey[:], key)
+
+	sender, mc, err := mail.FromEnv()
+	if err != nil {
+		return nil, err
+	}
+	c.Mail = sender
+	// Creating personal accounts and resetting passwords by email need
+	// emails that arrive: on a real (https) Keston ID only once a provider
+	// is set; locally, codes are written to the log.
+	c.PersonalSignUp = mc.Provider != "log" || c.Insecure
+	c.Turnstile = turnstile.FromEnv()
 	return c, nil
 }
 

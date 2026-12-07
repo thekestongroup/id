@@ -59,6 +59,7 @@ func (a *API) Routes() http.Handler {
 	r.Get("/accounts", a.accounts)
 	r.Post("/accounts/switch", a.switchAccount)
 	a.passkeyRoutes(r)
+	a.personalRoutes(r)
 
 	return r
 }
