@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/thekestongroup/id/internal/clientip"
-	"github.com/thekestongroup/id/internal/principal"
 	"github.com/thekestongroup/id/internal/store"
 )
 
@@ -146,7 +145,12 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 // managesSomething: Keston Admin has something for them: Keston staff, or
 // a permission in their organisation or one they're a guest in.
 func (a *API) managesSomething(r *http.Request, u *store.User) bool {
-	if u.PlatformAdmin || len(principal.From(r.Context()).Perms) > 0 {
+	if u.PlatformAdmin {
+		return true
+	}
+	// Their own organisation (a role such as global admin, or a group's
+	// permissions), then any they're a guest in.
+	if perms, err := a.store.PermissionsOf(r.Context(), u); err == nil && len(perms) > 0 {
 		return true
 	}
 	orgs, err := a.store.MyOrganisations(r.Context(), u)
