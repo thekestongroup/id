@@ -2,10 +2,11 @@
 # the classic docker build.
 
 # ── 1. Web UI (Vue + Keston UI) ─────────────────────────────────────────────
-FROM node:24-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
-RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+# Node no longer ships corepack: install the pnpm package.json asks for.
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')"
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 # The footer shows the build: pass the commit with --build-arg APP_BUILD=<sha>.
