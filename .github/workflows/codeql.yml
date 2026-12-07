@@ -53,13 +53,18 @@ jobs:
       - uses: actions/setup-node@v4
         if: matrix.language == 'go'
         with:
-          node-version: 24
+          node-version: 26
+
+      - name: Setup pnpm
+        if: matrix.language == 'go'
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
 
       - name: Build web
         if: matrix.language == 'go'
         working-directory: web
         run: |
-          corepack enable
           pnpm install --frozen-lockfile
           pnpm build
 
