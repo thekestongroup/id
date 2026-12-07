@@ -56,7 +56,17 @@ func TestLauncher(t *testing.T) {
 	b = e.browser()
 	b.signIn(admin.Email, goodPassword, "")
 	if got := launcherIDs(t, b); len(got) < 2 || got[0] != "id" || got[1] != "admin" {
-		t.Fatalf("global admin: %v, want Keston ID then Keston Admin", got)
+		u, _ := e.st.UserByID(ctx, admin.ID)
+		perms, perr := e.st.PermissionsOf(ctx, u)
+		eff, eerr := e.st.EffectiveAppsFrom(ctx, u, "")
+		lic, lerr := e.st.Licensed(ctx, u, "admin")
+		all, cerr := e.st.ClientsFor(ctx, u.OrganisationID)
+		ids := []string{}
+		for _, c := range all {
+			ids = append(ids, c.ID)
+		}
+		t.Fatalf("global admin: %v, want Keston ID then Keston Admin (perms %d %v; mode %q %v; licensed %v %v; clients %v %v)",
+			got, len(perms), perr, eff["admin"], eerr, lic, lerr, ids, cerr)
 	}
 }
 
