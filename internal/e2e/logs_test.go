@@ -451,6 +451,12 @@ func TestSupportLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Keston staff are marked as such (TKG Admin, migration 0067): being a
+	// global admin of The Keston Group isn't enough.
+	if err := e.st.SetPlatformAdminByID(ctx, staff.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	staff.PlatformAdmin = true
 	domain := "school" + suffix + ".test"
 	org, admin, err := e.st.CreateOrganisation(ctx, "School", domain, store.NewUser{
 		Email: "head@" + domain, Name: "Head", PasswordHash: secret.HashPassword(pw)})
