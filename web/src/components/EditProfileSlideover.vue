@@ -17,10 +17,11 @@ const { t } = useI18n()
 const workKeys = ['jobTitle', 'department', 'office', 'phone', 'mobile'] as const
 const work = reactive<Record<string, string>>({})
 const workErrors = reactive<Record<string, string | undefined>>({})
-const anyEditable = computed(() => !!me.value && (me.value.editable.name || me.value.editable.email || workKeys.some((k) => me.value!.editable[k])))
+// The username is always editable.
+const anyEditable = computed(() => !!me.value)
 
-const form = reactive({ name: '', username: '' })
-const errors = reactive<{ name?: string; username?: string; picture?: string }>({})
+const form = reactive({ name: '', username: '', handle: '' })
+const errors = reactive<{ name?: string; username?: string; handle?: string; picture?: string }>({})
 const status = ref<ButtonStatus>('idle')
 const pictureBusy = ref(false)
 
@@ -28,7 +29,8 @@ watch(open, (isOpen) => {
   if (!isOpen || !me.value) return
   form.name = me.value.user.name
   form.username = me.value.username
-  Object.assign(errors, { name: undefined, username: undefined, picture: undefined })
+  form.handle = me.value.user.handle ?? ''
+  Object.assign(errors, { name: undefined, username: undefined, handle: undefined, picture: undefined })
   for (const k of workKeys) { work[k] = me.value.profile.fields[k]; workErrors[k] = undefined }
   status.value = 'idle'
 })
@@ -40,13 +42,15 @@ async function save() {
   const changes: Record<string, string> = {}
   if (m.editable.name && form.name.trim() !== m.user.name) changes.name = form.name.trim()
   if (m.editable.email && form.username.trim().toLowerCase() !== m.username) changes.username = form.username
+  const handle = form.handle.trim().replace(/^@/, '').toLowerCase()
+  if (handle !== (m.user.handle ?? '')) changes.handle = handle
   for (const k of workKeys) if (m.editable[k] && work[k].trim() !== m.profile.fields[k]) changes[k] = work[k].trim()
   if (!Object.keys(changes).length) {
     open.value = false
     return
   }
   status.value = 'loading'
-  Object.assign(errors, { name: undefined, username: undefined })
+  Object.assign(errors, { name: undefined, username: undefined, handle: undefined })
   try {
     await api.updateProfile(changes)
     await loadMe(true)
@@ -54,7 +58,7 @@ async function save() {
     notify({ type: 'success', title: 'Profile updated' })
   } catch (e) {
     status.value = 'idle'
-    if (e instanceof ApiError && (e.field === 'name' || e.field === 'username')) errors[e.field] = e.message
+    if (e instanceof ApiError && (e.field === 'name' || e.field === 'username' || e.field === 'handle')) errors[e.field] = e.message
     else if (e instanceof ApiError && e.field && (workKeys as readonly string[]).includes(e.field)) workErrors[e.field] = e.message
     else notify({ type: 'error', title: 'Couldn’t update your profile', description: message(e) })
   }
@@ -130,6 +134,18 @@ const unsaved = useUnsaved(open, () => [form, work])
           :error-text="errors.username"
         >
           <template #trailing><span class="text-sm text-ink/65">@{{ me.domain }}</span></template>
+        </Input>
+        <Input
+          v-model="form.handle"
+          :label="t('handle.label')"
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck="false"
+          :max-length="30"
+          :helper="t('handle.helper')"
+          :error-text="errors.handle"
+        >
+          <template #leading><span class="text-sm text-ink/65">@</span></template>
         </Input>
         <template v-for="k in workKeys" :key="k">
           <Input

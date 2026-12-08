@@ -1189,7 +1189,7 @@ func (a *API) updateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	updated, err := a.store.UpdateProfile(r.Context(), u.ID, name, email)
+	updated, err := a.store.UpdateProfile(r.Context(), u.ID, name, email, nil)
 	if isUniqueViolation(err) {
 		writeFieldError(w, "username", "Someone else already has that email.")
 		return

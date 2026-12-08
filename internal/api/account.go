@@ -60,7 +60,7 @@ func (a *API) me(w http.ResponseWriter, r *http.Request) {
 		"profile":            prof,
 		"activeOrganisation": active,
 		"user": map[string]any{
-			"id": u.ID, "name": u.Name, "email": u.Email, "username": name, "organisation": u.Organisation,
+			"id": u.ID, "name": u.Name, "email": u.Email, "username": name, "handle": u.Handle, "organisation": u.Organisation,
 			"avatar": profile.PictureURL(a.cfg.Issuer, u.ID, u.PictureUpdatedAt), "role": u.Role,
 			"platformAdmin": u.PlatformAdmin, "status": u.Status, "mfa": u.TOTPEnabled || passkeys > 0, "passkeys": passkeys,
 			"createdAt": u.CreatedAt, "passwordChangedAt": u.PasswordChangedAt,
@@ -405,11 +405,14 @@ func username(email string) string {
 	return name
 }
 
-// PATCH /v1/me {name?, username?}: only the fields the organisation allows.
+// PATCH /v1/me {name?, username?, handle?}: only the fields the organisation
+// allows (name, the email's username, work details). handle, the username in
+// every Keston app, is always theirs to change.
 func (a *API) updateProfile(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name     *string `json:"name"`
 		Username *string `json:"username"`
+		Handle   *string `json:"handle"`
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	var fields map[string]json.RawMessage
@@ -452,6 +455,17 @@ func (a *API) updateProfile(w http.ResponseWriter, r *http.Request) {
 		e := u + "@" + domain
 		email = &e
 	}
+	var handle *string
+	if body.Handle != nil {
+		h := profile.NormaliseHandle(*body.Handle)
+		if !profile.ValidHandle(h) {
+			writeFieldError(w, "handle", profile.HandleHelp)
+			return
+		}
+		if h != cur.user.Handle {
+			handle = &h
+		}
+	}
 	// Work details: only the ones the organisation lets people change.
 	before, err := a.store.ProfileOf(ctx, cur.user.ID)
 	if err != nil {
@@ -471,8 +485,12 @@ func (a *API) updateProfile(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	user, err := a.store.UpdateProfile(ctx, cur.user.ID, name, email)
+	user, err := a.store.UpdateProfile(ctx, cur.user.ID, name, email, handle)
 	if isUniqueViolation(err) {
+		if handle != nil && a.store.HandleTaken(ctx, *handle, cur.user.ID) {
+			writeFieldError(w, "handle", "Someone else already has that username.")
+			return
+		}
 		writeFieldError(w, "username", "Someone else already has that email.")
 		return
 	}

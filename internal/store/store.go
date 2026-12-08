@@ -34,6 +34,7 @@ type User struct {
 	ID             string
 	Email          string
 	Name           string
+	Handle         string // their username in every Keston app (@handle); see migration 0085
 	OrganisationID string
 	Organisation   string // the organisation's name
 	Role           string // "member" or "global_admin"
@@ -63,7 +64,7 @@ type User struct {
 
 // The organisation's name comes from a subquery, so the same columns work
 // after SELECT … FROM users and after INSERT/UPDATE … RETURNING.
-const userColumns = `id, email, name, organisation_id,
+const userColumns = `id, email, name, handle, organisation_id,
 	(SELECT o.name FROM organisations o WHERE o.id = users.organisation_id) AS organisation_name, role,
 	(EXISTS (SELECT 1 FROM organisations p WHERE p.id = users.organisation_id AND p.is_platform)
 		AND platform_admin) AS is_platform_admin,
@@ -74,7 +75,7 @@ const userColumns = `id, email, name, organisation_id,
 
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.OrganisationID, &u.Organisation, &u.Role, &u.PlatformAdmin,
+	err := row.Scan(&u.ID, &u.Email, &u.Name, &u.Handle, &u.OrganisationID, &u.Organisation, &u.Role, &u.PlatformAdmin,
 		&u.SupportFor, &u.ExpiresAt, &u.PictureUpdatedAt, &u.PasswordHash, &u.PasswordChangedAt, &u.TOTPSecret, &u.TOTPEnabled, &u.BackupCodes, &u.Status, &u.FailedLogins,
 		&u.LockedUntil, &u.CreatedAt, &u.OrganisationVerified)
 	if err != nil {
@@ -370,10 +371,17 @@ func (s *Store) Cleanup(ctx context.Context) error {
 	return nil
 }
 
-// UpdateProfile changes someone's name and/or email (nil: unchanged).
-func (s *Store) UpdateProfile(ctx context.Context, userID string, name, email *string) (*User, error) {
+// UpdateProfile changes someone's name, email and/or username (nil: unchanged).
+func (s *Store) UpdateProfile(ctx context.Context, userID string, name, email, handle *string) (*User, error) {
 	return scanUser(s.DB.QueryRow(ctx, `UPDATE users SET name = coalesce($2, name), email = coalesce($3, email),
-		updated_at = now() WHERE id = $1 RETURNING `+userColumns, userID, name, email))
+		handle = coalesce($4, handle), updated_at = now() WHERE id = $1 RETURNING `+userColumns, userID, name, email, handle))
+}
+
+// HandleTaken: someone other than userID has this username.
+func (s *Store) HandleTaken(ctx context.Context, handle, userID string) bool {
+	var taken bool
+	_ = s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE handle = $1 AND id <> $2)`, handle, userID).Scan(&taken)
+	return taken
 }
 
 // SetPicture sets (or with nil data, removes) a profile picture.

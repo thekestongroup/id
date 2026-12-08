@@ -18,7 +18,8 @@ const user = computed(() => me.value!.user)
 const personal = computed(() => !!user.value.personal)
 // What the organisation lets this person change themselves.
 const editable = computed(() => me.value!.editable)
-const canEdit = computed(() => Object.values(editable.value).some(Boolean))
+// The username is always theirs to change, whatever the organisation allows.
+const canEdit = computed(() => true)
 const workFieldKeys = ['jobTitle', 'department', 'office', 'phone', 'mobile'] as const
 const canEditWork = computed(() => workFieldKeys.some((k) => editable.value[k]))
 const workDetails = computed(() => {
@@ -34,8 +35,8 @@ const workDetails = computed(() => {
 const profileNote = computed(() =>
   personal.value
     ? undefined
-    : !canEdit.value
-    ? 'Your organisation has restricted changing these.'
+    : !Object.values(editable.value).some(Boolean)
+    ? 'Your organisation has restricted changing some of these.'
     : editable.value.name && editable.value.email && editable.value.picture
       ? undefined
       : 'Your organisation has restricted changing some of these.',
@@ -44,6 +45,7 @@ const editing = ref(false)
 const details = computed(() => [
   { label: 'Name', value: user.value.name },
   { label: 'Email', value: user.value.email, description: 'You sign in with this.' },
+  ...(user.value.handle ? [{ label: t('handle.label'), value: `@${user.value.handle}`, description: t('handle.description') }] : []),
   ...(personal.value ? [] : [{ label: 'Organisation', value: user.value.organisation }]),
   { label: 'Account ID', value: user.value.id, description: 'Quote this if you contact support.' },
 ])

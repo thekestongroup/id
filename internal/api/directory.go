@@ -58,11 +58,12 @@ func (a *API) directory(w http.ResponseWriter, r *http.Request) {
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Email  string `json:"email"`
+		Handle string `json:"handle"`
 		Avatar string `json:"avatar,omitempty"`
 	}
 	people := make([]person, 0, len(list))
 	for _, d := range list {
-		people = append(people, person{ID: d.ID, Name: d.Name, Email: d.Email,
+		people = append(people, person{ID: d.ID, Name: d.Name, Email: d.Email, Handle: d.Handle,
 			Avatar: profile.PictureURL(a.cfg.Issuer, d.ID, d.PictureUpdatedAt)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"people": people, "more": more})
