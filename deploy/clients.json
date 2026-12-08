@@ -97,5 +97,31 @@
     "privacyUrl": "https://work.keston.co/privacy",
     "termsUrl": "https://work.keston.co/terms",
     "builtin": true
+  },
+  {
+    "id": "social",
+    "name": "Keston Social",
+    "publisher": "The Keston Group",
+    "verification": "owned",
+    "native": true,
+    "secretEnv": "KESTON_SOCIAL_CLIENT_SECRET",
+    "redirectUris": [
+      "https://social.keston.co/callback"
+    ],
+    "postLogoutRedirectUris": [
+      "https://social.keston.co/"
+    ],
+    "requiredScopes": [
+      "openid",
+      "profile",
+      "email"
+    ],
+    "optionalScopes": [],
+    "skipConsent": true,
+    "privacyUrl": "",
+    "termsUrl": "",
+    "logoUrl": "https://social.keston.co/brand/social-app-icon.svg",
+    "accentColor": "#C2410C",
+    "accounts": "any"
   }
 ]

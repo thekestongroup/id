@@ -468,8 +468,15 @@ func TestOrganisationOIDCApps(t *testing.T) {
 		member.Email); f != nil {
 		t.Fatalf("spa sign-in: %+v", f)
 	}
-	if s := api.call("POST", "/own-apps/"+spa.App.ID+"/secret", nil, nil); s != 409 {
-		t.Fatalf("spa secret: %d", s)
+	// It can have a secret too (for its own server, like a Discord app's),
+	// but it still signs in with PKCE alone: the secret isn't needed.
+	var spaSecret ownApp
+	if s := api.call("POST", "/own-apps/"+spa.App.ID+"/secret", nil, &spaSecret); s != 200 || spaSecret.ClientSecret == "" {
+		t.Fatalf("spa secret: %d %+v", s, spaSecret)
+	}
+	if _, f := e.browser().codeFlow(spa.App.ID, "", "uk.sch.greenfield.timetable:/callback", "openid",
+		member.Email); f != nil {
+		t.Fatalf("spa sign-in with a secret set: %+v", f)
 	}
 
 	// Edit and delete.

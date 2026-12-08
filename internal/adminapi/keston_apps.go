@@ -294,14 +294,11 @@ func kestonTypeLabel(c *store.Client) string {
 	return "Web app"
 }
 
-// POST …/keston-apps/{clientID}/secret: a new secret, shown once (web apps).
+// POST …/keston-apps/{clientID}/secret: a new secret, shown once. Web apps
+// sign in with it; any app's server can use it for Keston ID's app API.
 func (a *API) newKestonAppSecret(w http.ResponseWriter, r *http.Request) {
 	c := a.editableKestonApp(w, r)
 	if c == nil {
-		return
-	}
-	if c.Native {
-		writeError(w, http.StatusConflict, "no_secret", "Only web apps have a secret.")
 		return
 	}
 	value, err := a.store.SetKestonClientSecret(r.Context(), c.ID)

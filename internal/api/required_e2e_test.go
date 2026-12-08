@@ -38,6 +38,7 @@ type env struct {
 	srv   *httptest.Server
 	orgID string
 	cfg   *config.Config
+	api   *API
 }
 
 func setup(t *testing.T) *env {
@@ -61,6 +62,8 @@ func setup(t *testing.T) *env {
 	a := New(st, cfg, func(context.Context, string) error { return nil })
 	mux := http.NewServeMux()
 	mux.Handle("/api/", http.StripPrefix("/api", a.Routes()))
+	// Apps' own servers (client ID and secret), as server.go mounts it.
+	mux.Handle("/v1/app/", http.StripPrefix("/v1/app", a.AppRoutes()))
 	// /v1/me as server.go mounts it (cookie callers only here).
 	mux.Handle("/v1/me/", http.StripPrefix("/v1/me", principal.Middleware(st, nil, a.CookieSession)(a.MeRoutes())))
 	// The rest of /v1 (guest invitations, prompts…) for cookie callers.
@@ -76,7 +79,7 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	_ = st.SetMFAMode(ctx, org.ID, store.MFAOff) // Not testing MFA here.
-	return &env{t: t, st: st, srv: srv, orgID: org.ID, cfg: cfg}
+	return &env{t: t, st: st, srv: srv, orgID: org.ID, cfg: cfg, api: a}
 }
 
 // legal turns on the terms and privacy policy step with these versions

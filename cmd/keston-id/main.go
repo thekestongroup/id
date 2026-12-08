@@ -250,7 +250,7 @@ func syncClients(ctx context.Context, st *store.Store, file string) error {
 		if err := st.UpsertClient(ctx, &c.Client, secretHash); err != nil {
 			return fmt.Errorf("client %q: %w", c.ID, err)
 		}
-		slog.Info("client synced", "id", c.ID, "public", c.SecretEnv == "")
+		slog.Info("client synced", "id", c.ID, "secret", c.SecretEnv != "", "native", c.Native)
 	}
 	return nil
 }

@@ -37,6 +37,7 @@ func (a *API) appRoutes(r chi.Router) {
 	r.Get("/{clientID}/rules/options", a.appRuleOptions)
 	r.Put("/{clientID}/rules/{ruleID}", a.saveAppRule)
 	r.Delete("/{clientID}/rules/{ruleID}", a.deleteAppRule)
+	r.Route("/{clientID}/settings", a.appSettingsRoutes)
 }
 
 type appJSON struct {
