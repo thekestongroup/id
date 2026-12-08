@@ -14,6 +14,7 @@ type DirectoryEntry struct {
 	ID               string
 	Name             string
 	Email            string
+	Handle           string
 	PictureUpdatedAt *time.Time
 }
 
@@ -23,9 +24,9 @@ type DirectoryEntry struct {
 func (s *Store) Directory(ctx context.Context, orgID, q string, limit, offset int) ([]DirectoryEntry, error) {
 	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q)) + "%"
 	rows, err := s.DB.Query(ctx, `
-		SELECT id, name, email, picture_updated_at FROM users
+		SELECT id, name, email, handle, picture_updated_at FROM users
 		WHERE organisation_id = $1 AND status = 'active' AND support_for IS NULL
-			AND (name ILIKE $2 OR email ILIKE $2)
+			AND (name ILIKE $2 OR email ILIKE $2 OR handle ILIKE $2)
 		ORDER BY lower(name), email, id
 		LIMIT $3 OFFSET $4`, orgID, like, limit, offset)
 	if err != nil {
@@ -33,7 +34,7 @@ func (s *Store) Directory(ctx context.Context, orgID, q string, limit, offset in
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (DirectoryEntry, error) {
 		var d DirectoryEntry
-		err := r.Scan(&d.ID, &d.Name, &d.Email, &d.PictureUpdatedAt)
+		err := r.Scan(&d.ID, &d.Name, &d.Email, &d.Handle, &d.PictureUpdatedAt)
 		return d, err
 	})
 }

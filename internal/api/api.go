@@ -87,6 +87,7 @@ func (a *API) MeRoutes() http.Handler {
 	r.Post("/mfa/enable", a.mfaEnable)
 	r.Post("/mfa/disable", a.mfaDisable)
 	a.passkeyAccountRoutes(r)
+	a.nicknameRoutes(r)
 	return r
 }
 

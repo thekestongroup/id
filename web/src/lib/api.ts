@@ -52,6 +52,8 @@ export interface UserView {
   id: string
   name: string
   email: string
+  /** Their username in every Keston app (@handle), unique across Keston. Always theirs to change. */
+  handle?: string
   organisation: string
   /** Profile picture URL, if they have one. */
   avatar?: string

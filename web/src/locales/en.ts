@@ -38,6 +38,11 @@ export const en = {
     confirmLabel: 'New password again',
     mismatch: "The passwords don't match",
   },
+  handle: {
+    label: 'Username',
+    description: 'Your username in every Keston app, like Keston Social.',
+    helper: 'The same in every Keston app. 3 to 30 lowercase letters, numbers or underscores.',
+  },
   workDetails: {
     title: 'Work details',
     intro: 'Set by your organisation.',

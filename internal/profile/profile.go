@@ -25,6 +25,19 @@ func NormaliseUsername(u string) string { return strings.ToLower(strings.TrimSpa
 
 func ValidUsername(u string) bool { return usernameRE.MatchString(u) }
 
+// A username in every Keston app (@handle), unique across Keston: lowercase
+// letters, numbers and underscores, 3 to 30 of them.
+var handleRE = regexp.MustCompile(`^[a-z0-9_]{3,30}$`)
+
+const HandleHelp = "Use 3 to 30 lowercase letters, numbers or underscores, like ben_keston"
+
+// NormaliseHandle: lowercase, without spaces or a leading @.
+func NormaliseHandle(h string) string {
+	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(h)), "@")
+}
+
+func ValidHandle(h string) bool { return handleRE.MatchString(h) }
+
 // ValidName: not empty, not absurdly long.
 func ValidName(n string) bool {
 	n = strings.TrimSpace(n)
