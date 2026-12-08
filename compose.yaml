@@ -80,6 +80,7 @@ services:
       KESTON_LEARN_CLIENT_SECRET: ${KESTON_LEARN_CLIENT_SECRET:-}
       KESTON_FORMS_CLIENT_SECRET: ${KESTON_FORMS_CLIENT_SECRET:-}
       KESTON_WORK_CLIENT_SECRET: ${KESTON_WORK_CLIENT_SECRET:-}
+      KESTON_SOCIAL_CLIENT_SECRET: ${KESTON_SOCIAL_CLIENT_SECRET:-}
     depends_on:
       postgres: { condition: service_healthy }
     networks: [keston]

@@ -118,7 +118,10 @@ func (c client) IsScopeAllowed(scope string) bool {
 	return slices.Contains(c.RequiredScopes, scope) || slices.Contains(c.OptionalScopes, scope)
 }
 
-func (c client) public() bool { return c.SecretHash == nil }
+// public: signs people in without the secret (PKCE). A single-page or mobile
+// app may still have a secret, like a Discord app's, for its own server to
+// call Keston ID's app API (/v1/app) with; signing in never uses it.
+func (c client) public() bool { return c.Native || c.SecretHash == nil }
 
 func (c client) ApplicationType() op.ApplicationType {
 	// An organisation's single-page or mobile app: https, loopback and

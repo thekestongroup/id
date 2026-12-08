@@ -47,7 +47,7 @@ var ownAppScopes = []string{"openid", "profile", "email", "phone", "keston.profi
 // App types (OpenID Connect).
 const (
 	typeWeb    = "web"    // a server-side web app, with a secret
-	typeNative = "native" // a single-page or mobile app: PKCE, no secret
+	typeNative = "native" // a single-page or mobile app: signs in with PKCE, not its secret
 )
 
 type ownAppJSON struct {
@@ -444,8 +444,8 @@ func (a *API) newOwnAppSecret(w http.ResponseWriter, r *http.Request) {
 	if c == nil {
 		return
 	}
-	if c.Protocol != "oidc" || c.Native {
-		writeError(w, http.StatusConflict, "no_secret", "Only web apps have a secret.")
+	if c.Protocol != "oidc" {
+		writeError(w, http.StatusConflict, "no_secret", "SAML apps don't have a secret.")
 		return
 	}
 	value, err := a.store.SetClientSecret(r.Context(), organisation(r).ID, c.ID)

@@ -57,6 +57,7 @@ const (
 	ActionGroupPermissions     = "group.permissions_changed"
 	ActionGroupLicences        = "group.licences_changed"
 	ActionAppAccess            = "app.access_changed"
+	ActionAppSettings          = "app.settings_changed"
 	ActionAppRequested         = "app_request.created"
 	ActionAppRequestCancelled  = "app_request.cancelled"
 	ActionAppRequestApproved   = "app_request.approved"

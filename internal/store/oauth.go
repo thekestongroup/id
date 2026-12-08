@@ -41,7 +41,9 @@ type Client struct {
 	// The accounts it takes: "any", "organisation" or "personal". Keston ID's
 	// account chooser only offers those.
 	Accounts string `json:"accounts"`
-	// A single-page or mobile app (PKCE, no secret), added by an organisation.
+	// A single-page or mobile app: signs people in with PKCE, never its
+	// secret. It may still have one, for its server to call Keston ID's app
+	// API (/v1/app). In deploy/clients.json: "native": true.
 	Native bool `json:"native"`
 	// What the app is for (shown to organisations on its page).
 	Description string `json:"description"`
@@ -85,17 +87,19 @@ func (s *Store) ClientByID(ctx context.Context, id string) (*Client, error) {
 func (s *Store) UpsertClient(ctx context.Context, c *Client, secretHash *string) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO clients (id, name, publisher, verification, secret_hash, redirect_uris,
 			post_logout_redirect_uris, required_scopes, optional_scopes, skip_consent, backchannel_logout_uri,
-			privacy_url, terms_url, dev_mode, builtin, description, logo_url, accent_color, accounts, managed_by)
-		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, $18, $19, $20, 'deployment')
+			privacy_url, terms_url, dev_mode, builtin, description, logo_url, accent_color, accounts, native, managed_by)
+		VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10, $11, $12, $13, $14, $16, $17, $18, $19, $20, $21,
+			'deployment')
 		ON CONFLICT (id) DO UPDATE SET name = $2, publisher = $3, verification = $4,
 			secret_hash = CASE WHEN $15 THEN nullif($5, '') ELSE clients.secret_hash END,
 			redirect_uris = $6, post_logout_redirect_uris = $7, required_scopes = $8, optional_scopes = $9,
 			skip_consent = $10, backchannel_logout_uri = $11, privacy_url = $12, terms_url = $13, dev_mode = $14,
-			builtin = $16, description = $17, logo_url = $18, accent_color = $19, accounts = $20
+			builtin = $16, description = $17, logo_url = $18, accent_color = $19, accounts = $20, native = $21
 		WHERE clients.managed_by = 'deployment' AND clients.organisation_id IS NULL`,
 		c.ID, c.Name, c.Publisher, c.Verification, deref(secretHash), c.RedirectURIs, c.PostLogoutRedirectURIs,
 		c.RequiredScopes, c.OptionalScopes, c.SkipConsent, c.BackchannelLogoutURI, c.PrivacyURL, c.TermsURL,
-		c.DevMode, secretHash != nil, c.Builtin, c.Description, c.LogoURL, c.AccentColor, accountsOrAny(c.Accounts))
+		c.DevMode, secretHash != nil, c.Builtin, c.Description, c.LogoURL, c.AccentColor, accountsOrAny(c.Accounts),
+		c.Native)
 	return err
 }
 

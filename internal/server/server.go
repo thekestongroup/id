@@ -125,6 +125,8 @@ func New(cfg *config.Config, st *store.Store, storage *oidcstore.Storage, webFS 
 		r.Use(apiCORS(cfg.APIOrigins))
 		// Self-service sign-up: no sign-in (rate limited).
 		r.Mount("/public", admin.PublicRoutes())
+		// Apps' own servers, with their client ID and secret.
+		r.Mount("/app", a.AppRoutes())
 		r.Group(func(r chi.Router) {
 			r.Use(principal.Middleware(st, verifier, a.CookieSession))
 			r.Mount("/me", a.MeRoutes())
