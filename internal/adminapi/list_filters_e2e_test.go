@@ -94,7 +94,7 @@ func TestUsersListFilters(t *testing.T) {
 		{"?mfa=on", []string{"ann"}},
 		{"?mfa=off&group=" + staff.ID, []string{"ben"}},
 		{"?sort=email&dir=desc", []string{"cal", "ben", "ann", "Ada Admin"}},
-		{"?q=AN", []string{"ann"}},
+		{"?q=ANN", []string{"ann"}}, // not just "an": the random test domain can have that
 	} {
 		got := field(e.getList(admin, "/users"+c.query, ""), "name")
 		if !slices.Equal(got, c.want) {

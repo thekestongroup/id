@@ -59,8 +59,8 @@ func TestHandles(t *testing.T) {
 		{b, "/v1/me/handle-available?handle=handle_ann", "taken", false},
 		{b, "/v1/me/handle-available?handle=no", "format", false},
 		{b, "/v1/me/handle-available?handle=admin", "reserved", false},
-		{e.browser(), "/api/handle-available?handle=handle_ann", "taken", false},
-		{e.browser(), "/api/handle-available?handle=free_one", "", true},
+		{e.browser(), "/handle-available?handle=handle_ann", "taken", false},
+		{e.browser(), "/handle-available?handle=free_one", "", true},
 	} {
 		check.Available, check.Reason = false, ""
 		if c := tc.who.do("GET", tc.path, nil, &check); c != 200 || check.Available != tc.available || check.Reason != tc.reason {
