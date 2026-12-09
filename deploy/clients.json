@@ -15,7 +15,7 @@
       "profile",
       "email"
     ],
-    "optionalScopes": [],
+    "optionalScopes": ["offline_access"],
     "skipConsent": true,
     "privacyUrl": "",
     "termsUrl": "",
@@ -116,7 +116,7 @@
       "profile",
       "email"
     ],
-    "optionalScopes": [],
+    "optionalScopes": ["offline_access"],
     "skipConsent": true,
     "privacyUrl": "",
     "termsUrl": "",

@@ -2,7 +2,10 @@
 
 package api
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
 
 type meHandle struct {
 	User struct {
@@ -10,8 +13,8 @@ type meHandle struct {
 	} `json:"user"`
 }
 
-// Usernames: everyone gets one from their email; they can change it to one
-// that's free, in the right format.
+// Usernames: everyone gets a random one (never made from their email); they
+// can change it to one that's free, in the right format, and not their email.
 func TestHandles(t *testing.T) {
 	e := setup(t)
 	ann := e.user("handle-ann")
@@ -20,14 +23,20 @@ func TestHandles(t *testing.T) {
 	a := e.browser()
 	a.signIn(ann.Email, goodPassword, "")
 	var me meHandle
-	if c := a.do("GET", "/v1/me", nil, &me); c != 200 || me.User.Handle != "handleann" {
-		t.Fatalf("me: %d, handle %q, want handleann", c, me.User.Handle)
+	if c := a.do("GET", "/v1/me", nil, &me); c != 200 || !regexp.MustCompile(`^user[0-9]{7}$`).MatchString(me.User.Handle) {
+		t.Fatalf("me: %d, handle %q, want a random user1234567", c, me.User.Handle)
 	}
-	if c := a.do("PATCH", "/v1/me", map[string]string{"handle": " @Handle_Ann "}, nil); c != 200 {
+	var fe struct {
+		Field string `json:"field"`
+	}
+	if c := a.do("PATCH", "/v1/me", map[string]string{"handle": "handle_ann2"}, &fe); c != 422 || fe.Field != "handle" {
+		t.Fatalf("their email (handle-ann@…): %d %+v, want 422 on handle", c, fe)
+	}
+	if c := a.do("PATCH", "/v1/me", map[string]string{"handle": " @Annie_K "}, nil); c != 200 {
 		t.Fatalf("change handle: %d", c)
 	}
-	if a.do("GET", "/v1/me", nil, &me); me.User.Handle != "handle_ann" {
-		t.Fatalf("handle %q, want handle_ann", me.User.Handle)
+	if a.do("GET", "/v1/me", nil, &me); me.User.Handle != "annie_k" {
+		t.Fatalf("handle %q, want annie_k", me.User.Handle)
 	}
 	if c := a.do("PATCH", "/v1/me", map[string]string{"handle": "no"}, nil); c != 422 {
 		t.Fatalf("too short: %d, want 422", c)
@@ -35,10 +44,7 @@ func TestHandles(t *testing.T) {
 
 	b := e.browser()
 	b.signIn(ben.Email, goodPassword, "")
-	var fe struct {
-		Field string `json:"field"`
-	}
-	if c := b.do("PATCH", "/v1/me", map[string]string{"handle": "handle_ann"}, &fe); c != 422 || fe.Field != "handle" {
+	if c := b.do("PATCH", "/v1/me", map[string]string{"handle": "annie_k"}, &fe); c != 422 || fe.Field != "handle" {
 		t.Fatalf("taken: %d %+v, want 422 on handle", c, fe)
 	}
 	if c := b.do("PATCH", "/v1/me", map[string]string{"handle": "support"}, &fe); c != 422 || fe.Field != "handle" {
@@ -55,11 +61,13 @@ func TestHandles(t *testing.T) {
 		path, reason string
 		available    bool
 	}{
-		{a, "/v1/me/handle-available?handle=Handle_Ann", "", true},
-		{b, "/v1/me/handle-available?handle=handle_ann", "taken", false},
+		{a, "/v1/me/handle-available?handle=Annie_K", "", true},
+		{a, "/v1/me/handle-available?handle=handle.ann", "format", false},
+		{a, "/v1/me/handle-available?handle=handleann", "email", false},
+		{b, "/v1/me/handle-available?handle=annie_k", "taken", false},
 		{b, "/v1/me/handle-available?handle=no", "format", false},
 		{b, "/v1/me/handle-available?handle=admin", "reserved", false},
-		{e.browser(), "/handle-available?handle=handle_ann", "taken", false},
+		{e.browser(), "/handle-available?handle=annie_k", "taken", false},
 		{e.browser(), "/handle-available?handle=free_one", "", true},
 	} {
 		check.Available, check.Reason = false, ""

@@ -38,9 +38,27 @@ func NormaliseHandle(h string) string {
 
 func ValidHandle(h string) bool { return handleRE.MatchString(h) }
 
-// ReservedHandle: kept for Keston itself (a username may one day be an email
-// address, handle@keston.co). Only checked when someone picks one: accounts
-// given one from their email before keep it.
+// HandleIsEmail: h is the part of email before the @, give or take dots,
+// underscores and a number on the end (ben_blissett, benblissett2 for
+// ben.blissett@…). Usernames are shown to everyone, so they mustn't give
+// away the address someone gets mail at.
+func HandleIsEmail(h, email string) bool {
+	local, _, _ := strings.Cut(strings.ToLower(email), "@")
+	l := alnum(local)
+	return len(l) >= 3 && strings.TrimRight(alnum(h), "0123456789") == strings.TrimRight(l, "0123456789")
+}
+
+func alnum(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, strings.ToLower(s))
+}
+
+// ReservedHandle: kept for Keston itself. Only checked when someone picks
+// one.
 func ReservedHandle(h string) bool { return reservedHandles[h] }
 
 var reservedHandles = map[string]bool{}
