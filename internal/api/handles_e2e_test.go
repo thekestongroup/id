@@ -41,6 +41,32 @@ func TestHandles(t *testing.T) {
 	if c := b.do("PATCH", "/v1/me", map[string]string{"handle": "handle_ann"}, &fe); c != 422 || fe.Field != "handle" {
 		t.Fatalf("taken: %d %+v, want 422 on handle", c, fe)
 	}
+	if c := b.do("PATCH", "/v1/me", map[string]string{"handle": "support"}, &fe); c != 422 || fe.Field != "handle" {
+		t.Fatalf("reserved: %d %+v, want 422 on handle", c, fe)
+	}
+
+	// Checking as they type: theirs is free for them, not for others.
+	var check struct {
+		Available bool   `json:"available"`
+		Reason    string `json:"reason"`
+	}
+	for _, tc := range []struct {
+		who          *browser
+		path, reason string
+		available    bool
+	}{
+		{a, "/v1/me/handle-available?handle=Handle_Ann", "", true},
+		{b, "/v1/me/handle-available?handle=handle_ann", "taken", false},
+		{b, "/v1/me/handle-available?handle=no", "format", false},
+		{b, "/v1/me/handle-available?handle=admin", "reserved", false},
+		{e.browser(), "/handle-available?handle=handle_ann", "taken", false},
+		{e.browser(), "/handle-available?handle=free_one", "", true},
+	} {
+		check.Available, check.Reason = false, ""
+		if c := tc.who.do("GET", tc.path, nil, &check); c != 200 || check.Available != tc.available || check.Reason != tc.reason {
+			t.Errorf("%s: %d %+v, want available %v reason %q", tc.path, c, check, tc.available, tc.reason)
+		}
+	}
 }
 
 // Nicknames: yours for other people, only for you.

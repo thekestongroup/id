@@ -17,3 +17,9 @@ func TestHandles(t *testing.T) {
 		}
 	}
 }
+
+func TestReservedHandles(t *testing.T) {
+	if !ReservedHandle("admin") || !ReservedHandle("support") || ReservedHandle("ben") {
+		t.Fatal("reserved handles")
+	}
+}

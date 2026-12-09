@@ -39,6 +39,9 @@ func (a *API) personalRoutes(r chi.Router) {
 	r.With(starts.middleware).Post("/sign-up/start", a.signUpStart)
 	r.With(checks.middleware).Post("/sign-up/verify", a.signUpVerify)
 	r.With(checks.middleware).Post("/sign-up/complete", a.signUpComplete)
+	// Checked as they type (after a pause), so more than the other checks.
+	handles := newLimiter(300, 10*time.Minute)
+	r.With(handles.middleware).Get("/handle-available", a.publicHandleAvailable)
 	r.With(starts.middleware).Post("/password-reset/start", a.resetStart)
 	r.With(checks.middleware).Post("/password-reset/verify", a.resetVerify)
 	r.With(checks.middleware).Post("/password-reset/complete", a.resetComplete)
@@ -227,12 +230,14 @@ func (a *API) signUpVerify(w http.ResponseWriter, r *http.Request) {
 	a.verifyCode(w, r, store.ChallengeSignUp)
 }
 
-// POST /api/sign-up/complete {challengeId, name, password, acceptTerms,
-// authRequestID}: create the account and sign in to it.
+// POST /api/sign-up/complete {challengeId, name, handle, password,
+// acceptTerms, authRequestID}: create the account and sign in to it. handle:
+// their username ("": one from their email).
 func (a *API) signUpComplete(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ChallengeID   string `json:"challengeId"`
 		Name          string `json:"name"`
+		Handle        string `json:"handle"`
 		Password      string `json:"password"`
 		AcceptTerms   bool   `json:"acceptTerms"`
 		AuthRequestID string `json:"authRequestID"`
@@ -255,6 +260,15 @@ func (a *API) signUpComplete(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "name", "Enter your name")
 		return
 	}
+	var handle string
+	if body.Handle != "" {
+		check := a.checkHandle(r, body.Handle, "")
+		if !check.Available {
+			writeFieldError(w, "handle", check.Message)
+			return
+		}
+		handle = check.Handle
+	}
 	orgID, err := a.store.PersonalOrganisationID(ctx)
 	if err != nil {
 		serverError(w, r, err)
@@ -269,10 +283,14 @@ func (a *API) signUpComplete(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "acceptTerms", "To create an account, agree to the terms and privacy policy")
 		return
 	}
-	user, err := a.store.CreatePersonalAccount(ctx, c.ID, name, secret.HashPassword(body.Password))
+	user, err := a.store.CreatePersonalAccount(ctx, c.ID, name, handle, secret.HashPassword(body.Password))
 	if err != nil {
 		var pgErr interface{ SQLState() string }
 		if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
+			if handle != "" && a.store.HandleTaken(ctx, handle, "") {
+				writeFieldError(w, "handle", "Someone else already has that username.")
+				return
+			}
 			writeError(w, http.StatusConflict, "exists", "There's already an account with this address. Sign in instead.")
 			return
 		}

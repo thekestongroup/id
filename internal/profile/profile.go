@@ -38,6 +38,20 @@ func NormaliseHandle(h string) string {
 
 func ValidHandle(h string) bool { return handleRE.MatchString(h) }
 
+// ReservedHandle: kept for Keston itself (a username may one day be an email
+// address, handle@keston.co). Only checked when someone picks one: accounts
+// given one from their email before keep it.
+func ReservedHandle(h string) bool { return reservedHandles[h] }
+
+var reservedHandles = map[string]bool{}
+
+func init() {
+	for _, h := range strings.Fields(`admin administrator abuse billing help hostmaster info keston kestongroup
+		mail mailer_daemon no_reply noreply postmaster root security support system team webmaster`) {
+		reservedHandles[h] = true
+	}
+}
+
 // ValidName: not empty, not absurdly long.
 func ValidName(n string) bool {
 	n = strings.TrimSpace(n)

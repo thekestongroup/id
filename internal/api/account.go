@@ -457,13 +457,13 @@ func (a *API) updateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	var handle *string
 	if body.Handle != nil {
-		h := profile.NormaliseHandle(*body.Handle)
-		if !profile.ValidHandle(h) {
-			writeFieldError(w, "handle", profile.HandleHelp)
-			return
-		}
-		if h != cur.user.Handle {
-			handle = &h
+		if h := profile.NormaliseHandle(*body.Handle); h != cur.user.Handle {
+			check := a.checkHandle(r, h, cur.user.ID)
+			if !check.Available && check.Reason != "taken" { // taken: the database says, below
+				writeFieldError(w, "handle", check.Message)
+				return
+			}
+			handle = &check.Handle
 		}
 	}
 	// Work details: only the ones the organisation lets people change.

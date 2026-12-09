@@ -78,3 +78,42 @@ func TestParseLoginHint(t *testing.T) {
 		}
 	}
 }
+
+// Apps someone uses themselves (signed in to: on Connected apps) are in
+// their launcher, in every Keston app, until they remove them.
+func TestLauncherUsedApps(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	app := &store.Client{ID: "launch-used", Name: "Used app", Publisher: "The Keston Group", Verification: "owned",
+		RedirectURIs: []string{"https://used.keston.co/callback"}, RequiredScopes: []string{"openid"},
+		OptionalScopes: []string{}, PostLogoutRedirectURIs: []string{}, SkipConsent: true}
+	if err := e.st.UpsertClient(ctx, app, new(string)); err != nil {
+		t.Fatal(err)
+	}
+	u := e.user("launch-user")
+	b := e.browser()
+	b.signIn(u.Email, goodPassword, "")
+	has := func() bool {
+		for _, id := range launcherIDs(t, b) {
+			if id == "launch-used" {
+				return true
+			}
+		}
+		return false
+	}
+	if has() {
+		t.Fatal("in the launcher before they've used it")
+	}
+	if err := e.st.SaveGrant(ctx, u.ID, app.ID, []string{"openid"}); err != nil {
+		t.Fatal(err)
+	}
+	if !has() {
+		t.Fatal("not in the launcher after using it")
+	}
+	if c := b.do("DELETE", "/v1/me/apps/launch-used", nil, nil); c != 204 {
+		t.Fatalf("remove: %d", c)
+	}
+	if has() {
+		t.Fatal("still in the launcher after removing it")
+	}
+}

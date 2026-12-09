@@ -164,6 +164,14 @@ export interface LauncherApp {
   signsIn: boolean
 }
 
+/** A username checked: free, or why not ("format", "reserved" or "taken"). */
+export interface HandleCheck {
+  handle: string
+  available: boolean
+  reason?: 'format' | 'reserved' | 'taken'
+  message?: string
+}
+
 export interface Me {
   /** personal: a personal account (no organisation of its own; it can only be a guest in organisations). */
   user: UserView & { personal?: boolean }
@@ -353,8 +361,11 @@ export const api = {
     request<{ challengeId: string }>('POST', '/api/sign-up/start', { email, turnstileToken }),
   signUpVerify: (challengeId: string, code: string) =>
     request<void>('POST', '/api/sign-up/verify', { challengeId, code }),
-  signUpComplete: (challengeId: string, name: string, password: string, acceptTerms: boolean, authRequestID?: string) =>
-    request<Flow>('POST', '/api/sign-up/complete', { challengeId, name, password, acceptTerms, authRequestID }),
+  signUpComplete: (challengeId: string, name: string, handle: string, password: string, acceptTerms: boolean, authRequestID?: string) =>
+    request<Flow>('POST', '/api/sign-up/complete', { challengeId, name, handle, password, acceptTerms, authRequestID }),
+  /** Whether a username is free: for a new account (public), or for you (yours counts as free). */
+  handleAvailable: (handle: string, signedIn: boolean) =>
+    request<HandleCheck>('GET', `${signedIn ? '/v1/me' : '/api'}/handle-available?handle=${encodeURIComponent(handle)}`),
   /** Resetting a personal account's password by email. An organisation's address gets its name instead. */
   resetStart: (email: string, turnstileToken: string) =>
     request<{ challengeId?: string; organisation?: string }>('POST', '/api/password-reset/start', { email, turnstileToken }),

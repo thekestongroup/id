@@ -179,6 +179,14 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 	var granted []string
 	if client.SkipConsent {
 		granted = ar.Scopes
+		// Recorded all the same, so it's one of their apps: in every Keston
+		// app's launcher and on Connected apps (Keston Admin is listed for
+		// anyone with something to manage, so it isn't).
+		if client.ID != "admin" {
+			if err := a.store.SaveGrant(ctx, cur.user.ID, client.ID, granted); err != nil {
+				return nil, http.StatusInternalServerError, "Something went wrong. Try again."
+			}
+		}
 	} else if client.OrganisationID != nil {
 		// The organisation's own app: it set the app up, so no prompt. The
 		// grant puts it on their Connected apps page.

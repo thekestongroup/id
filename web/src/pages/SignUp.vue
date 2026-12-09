@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Mail, User } from '@lucide/vue'
+import { AtSign, Mail, User } from '@lucide/vue'
 import {
   Button,
   type ButtonStatus,
@@ -11,22 +11,25 @@ import {
   InputPassword,
   Link,
 } from '@thekestongroup/ui'
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, toRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import BotCheck from '../components/BotCheck.vue'
 import KestonIdPage from '../components/KestonIdPage.vue'
 import PasswordRules from '../components/PasswordRules.vue'
 import { api, ApiError, type ClientView, type PublicSettings } from '../lib/api'
 import { follow } from '../lib/session'
+import { suggestHandle, useHandleCheck } from '../lib/handleCheck'
 
 /**
  * Creating a personal Keston account, in three steps on one page: their
  * email address (and the bot check), the 6-digit code we email them, then
- * their name and a password. Then they're signed in, and carry on to the
+ * their name, a username and a password. Then they're signed in, and carry on to the
  * app they came from, if any.
  *
  * Organisation accounts aren't made here: their organisation creates them.
  */
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authRequestID = computed(() => (route.query.authRequestID as string | undefined) || undefined)
@@ -50,8 +53,11 @@ onMounted(async () => {
 
 type Step = 'email' | 'code' | 'details'
 const step = ref<Step>('email')
-const form = reactive({ email: '', code: '', name: '', password: '', acceptTerms: false })
-const errors = reactive<{ email?: string; name?: string; password?: string; acceptTerms?: string; form?: string }>({})
+const form = reactive({ email: '', code: '', name: '', handle: '', password: '', acceptTerms: false })
+const errors = reactive<{ email?: string; name?: string; handle?: string; password?: string; acceptTerms?: string; form?: string }>({})
+// Their username, checked as it's typed (it starts as one from their email).
+const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: false })
+watch(() => form.handle, () => (errors.handle = undefined))
 const token = ref('')
 const botCheck = ref<InstanceType<typeof BotCheck>>()
 const challengeId = ref('')
@@ -69,7 +75,7 @@ function show(e: unknown) {
 }
 
 function clear() {
-  errors.email = errors.name = errors.password = errors.acceptTerms = errors.form = undefined
+  errors.email = errors.name = errors.handle = errors.password = errors.acceptTerms = errors.form = undefined
 }
 
 // ── 1. Email ──
@@ -111,6 +117,7 @@ async function checkCode(value = form.code) {
     await api.signUpVerify(challengeId.value, value)
     codeStatus.value = 'success'
     codeText.value = 'Email address confirmed'
+    if (!form.handle) form.handle = suggestHandle(form.email)
     await focusStep('details')
   } catch (e) {
     codeStatus.value = 'error'
@@ -133,12 +140,15 @@ async function create() {
   clear()
   tried.value = true
   if (!form.name.trim()) errors.name = 'Enter your name'
+  const handle = form.handle.trim().replace(/^@/, '').toLowerCase()
+  if (!handle) errors.handle = t('handle.required')
   if (!form.password) errors.password = 'Choose a password'
   if (!form.acceptTerms) errors.acceptTerms = 'To create an account, agree to the terms and privacy policy'
-  if (errors.name || errors.password || errors.acceptTerms) return
+  // A username that's still being checked, or can't be used: the field says why.
+  if (errors.name || errors.handle || errors.password || errors.acceptTerms || !handleCheck.ok.value) return
   status.value = 'loading'
   try {
-    const flow = await api.signUpComplete(challengeId.value, form.name.trim(), form.password, form.acceptTerms, authRequestID.value)
+    const flow = await api.signUpComplete(challengeId.value, form.name.trim(), handle, form.password, form.acceptTerms, authRequestID.value)
     status.value = 'success'
     await follow(router, flow, authRequestID.value)
   } catch (e) {
@@ -220,6 +230,20 @@ async function create() {
         </div>
         <Input v-model="form.name" label="Your name" autocomplete="name" :error-text="errors.name">
           <template #leading><User /></template>
+        </Input>
+        <Input
+          v-model="form.handle"
+          :label="t('handle.label')"
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck="false"
+          :max-length="30"
+          :helper="t('handle.signUpHelper')"
+          :status="handleCheck.status.value"
+          :status-text="handleCheck.statusText.value"
+          :error-text="errors.handle"
+        >
+          <template #leading><AtSign /></template>
         </Input>
         <InputPassword v-model="form.password" label="Password" autocomplete="new-password" :error-text="errors.password" />
         <PasswordRules v-if="rules.length" :rules="rules" :password="form.password" :invalid="tried" />
