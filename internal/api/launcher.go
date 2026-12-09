@@ -74,10 +74,12 @@ type launcherApp struct {
 var builtInLauncherIcons = map[string]bool{"id": true, "admin": true, "work": true}
 
 // GET /v1/me/launcher: the apps for the launcher (the grid button in every
-// Keston app's header). Keston ID, then the apps their organisation shows
+// Keston app's header). Every Keston app shows this list as it is, so it's
+// the same everywhere. Keston ID, then the apps their organisation shows
 // them (Keston Admin → Apps: on by default or for their groups, forced or
-// added, and not removed by them) that they can sign in to: licensed, not
-// turned off for them, and taking their kind of account. Keston Admin for
+// added, including the organisation's own apps), and the apps they use
+// themselves (signed in to, as on Connected apps), unless they've removed
+// them: the ones they can sign in to (licensed, not turned off for them). Keston Admin for
 // people with something to manage there (unless turned off for them). Keston staff also get the
 // sites that don't sign in (Utilities, Keston UI).
 func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +103,15 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	grants, err := a.store.GrantsForUser(ctx, u.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	used := map[string]bool{}
+	for _, g := range grants {
+		used[g.ClientID] = true
+	}
 	for i := range all {
 		c := &all[i]
 		mode := eff[c.ID]
@@ -113,7 +124,7 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 			if !a.managesSomething(r, u) {
 				continue
 			}
-		} else if !(mode == store.AppForced || (mode == store.AppEnabled && !removed[c.ID])) {
+		} else if !(mode == store.AppForced || ((mode == store.AppEnabled || used[c.ID]) && !removed[c.ID])) {
 			continue
 		}
 		if ok, err := a.store.Licensed(ctx, u, c.ID); err != nil {

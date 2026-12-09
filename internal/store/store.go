@@ -106,15 +106,17 @@ type NewUser struct {
 	SupportFor   *string
 	ExpiresAt    *time.Time
 	PasswordHash string
+	// Their username in every Keston app; "": one from their email.
+	Handle string
 }
 
 func (s *Store) CreateUser(ctx context.Context, q Querier, n NewUser) (*User, error) {
 	if n.Role == "" {
 		n.Role = "member"
 	}
-	return scanUser(q.QueryRow(ctx, `INSERT INTO users (organisation_id, email, name, role, platform_admin, password_hash)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING `+userColumns,
-		n.OrganisationID, n.Email, n.Name, n.Role, n.PlatformAdmin, n.PasswordHash))
+	return scanUser(q.QueryRow(ctx, `INSERT INTO users (organisation_id, email, name, role, platform_admin, password_hash, handle)
+		VALUES ($1, $2, $3, $4, $5, $6, nullif($7, '')) RETURNING `+userColumns,
+		n.OrganisationID, n.Email, n.Name, n.Role, n.PlatformAdmin, n.PasswordHash, n.Handle))
 }
 
 func (s *Store) UsersInOrganisation(ctx context.Context, orgID string) ([]User, error) {
@@ -377,10 +379,10 @@ func (s *Store) UpdateProfile(ctx context.Context, userID string, name, email, h
 		handle = coalesce($4, handle), updated_at = now() WHERE id = $1 RETURNING `+userColumns, userID, name, email, handle))
 }
 
-// HandleTaken: someone other than userID has this username.
+// HandleTaken: someone other than userID ("": anyone) has this username.
 func (s *Store) HandleTaken(ctx context.Context, handle, userID string) bool {
 	var taken bool
-	_ = s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE handle = $1 AND id <> $2)`, handle, userID).Scan(&taken)
+	_ = s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE handle = $1 AND id::text <> $2)`, handle, userID).Scan(&taken)
 	return taken
 }
 

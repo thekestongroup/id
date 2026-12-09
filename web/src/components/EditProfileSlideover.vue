@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ImageUp, Trash2 } from '@lucide/vue'
+import { AtSign, ImageUp, Trash2 } from '@lucide/vue'
 import { Avatar, Button, type ButtonStatus, FileUpload, Input, Slideover, useNotifications } from '@thekestongroup/ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../lib/api'
 import { loadMe, me } from '../lib/session'
 import { useUnsaved } from '../lib/unsaved'
+import { useHandleCheck } from '../lib/handleCheck'
 
 /**
  * Editing your own profile: only the fields your organisation lets you
@@ -23,6 +24,9 @@ const anyEditable = computed(() => !!me.value)
 const form = reactive({ name: '', username: '', handle: '' })
 const errors = reactive<{ name?: string; username?: string; handle?: string; picture?: string }>({})
 const status = ref<ButtonStatus>('idle')
+// The username, checked as it's typed.
+const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: true, current: () => me.value?.user.handle })
+watch(() => form.handle, () => (errors.handle = undefined))
 const pictureBusy = ref(false)
 
 watch(open, (isOpen) => {
@@ -43,7 +47,15 @@ async function save() {
   if (m.editable.name && form.name.trim() !== m.user.name) changes.name = form.name.trim()
   if (m.editable.email && form.username.trim().toLowerCase() !== m.username) changes.username = form.username
   const handle = form.handle.trim().replace(/^@/, '').toLowerCase()
-  if (handle !== (m.user.handle ?? '')) changes.handle = handle
+  if (handle !== (m.user.handle ?? '')) {
+    // Still checking, or it can't be used: the field already says why.
+    if (!handle) {
+      errors.handle = t('handle.required')
+      return
+    }
+    if (!handleCheck.ok.value) return
+    changes.handle = handle
+  }
   for (const k of workKeys) if (m.editable[k] && work[k].trim() !== m.profile.fields[k]) changes[k] = work[k].trim()
   if (!Object.keys(changes).length) {
     open.value = false
@@ -143,9 +155,11 @@ const unsaved = useUnsaved(open, () => [form, work])
           spellcheck="false"
           :max-length="30"
           :helper="t('handle.helper')"
+          :status="handleCheck.status.value"
+          :status-text="handleCheck.statusText.value"
           :error-text="errors.handle"
         >
-          <template #leading><span class="text-sm text-ink/65">@</span></template>
+          <template #leading><AtSign /></template>
         </Input>
         <template v-for="k in workKeys" :key="k">
           <Input

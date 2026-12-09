@@ -156,7 +156,7 @@ func useChallenge(ctx context.Context, tx pgx.Tx, id, purpose string) (*EmailCha
 // CreatePersonalAccount uses a verified sign-up challenge to create a
 // personal account for its address. A unique violation means the address
 // got an account meanwhile.
-func (s *Store) CreatePersonalAccount(ctx context.Context, challengeID, name, passwordHash string) (*User, error) {
+func (s *Store) CreatePersonalAccount(ctx context.Context, challengeID, name, handle, passwordHash string) (*User, error) {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -171,7 +171,7 @@ func (s *Store) CreatePersonalAccount(ctx context.Context, challengeID, name, pa
 		return nil, err
 	}
 	u, err := s.CreateUser(ctx, tx, NewUser{OrganisationID: orgID, Email: c.Email, Name: name, Role: "member",
-		PasswordHash: passwordHash})
+		PasswordHash: passwordHash, Handle: handle})
 	if err != nil {
 		return nil, err
 	}

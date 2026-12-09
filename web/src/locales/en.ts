@@ -42,6 +42,12 @@ export const en = {
     label: 'Username',
     description: 'Your username in every Keston app, like Keston Social.',
     helper: 'The same in every Keston app. 3 to 30 lowercase letters, numbers or underscores.',
+    checking: 'Checking username…',
+    available: 'Username available',
+    taken: 'Username taken',
+    format: 'Use 3 to 30 lowercase letters, numbers or underscores',
+    required: 'Choose a username',
+    signUpHelper: 'How people find and mention you in every Keston app. You can change it later.',
   },
   workDetails: {
     title: 'Work details',
