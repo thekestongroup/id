@@ -9,9 +9,13 @@ import { i18n } from '../i18n'
  * it isn't one request per letter), "Username available" or why not.
  *
  * `current`: their username now (it's free for them, so nothing to say).
+ * `email`: their email address (a username can't be it).
  * `ok` is false while checking or when it can't be used.
  */
-export function useHandleCheck(value: Ref<string>, opts: { signedIn: boolean; current?: () => string | undefined }) {
+export function useHandleCheck(
+  value: Ref<string>,
+  opts: { signedIn: boolean; current?: () => string | undefined; email?: () => string | undefined },
+) {
   const t = i18n.global.t
   const status = ref<InputProps['status']>()
   const statusText = ref<string>()
@@ -29,9 +33,11 @@ export function useHandleCheck(value: Ref<string>, opts: { signedIn: boolean; cu
       return
     }
     // Not worth asking the server about: say why now.
-    if (!/^[a-z0-9_]{3,30}$/.test(handle)) {
+    const email = opts.email?.()
+    const local = !/^[a-z0-9_]{3,30}$/.test(handle) ? t('handle.format') : email && handleIsEmail(handle, email) ? t('handle.email') : undefined
+    if (local) {
       status.value = 'error'
-      statusText.value = t('handle.format')
+      statusText.value = local
       ok.value = false
       return
     }
@@ -44,7 +50,7 @@ export function useHandleCheck(value: Ref<string>, opts: { signedIn: boolean; cu
         if (id !== latest) return // they've typed something else since
         ok.value = check.available
         status.value = check.available ? 'success' : 'error'
-        statusText.value = check.available ? t('handle.available') : check.reason === 'taken' ? t('handle.taken') : check.message
+        statusText.value = check.available ? t('handle.available') : check.reason === 'taken' ? t('handle.taken') : check.reason === 'email' ? t('handle.email') : check.message
       } catch {
         if (id !== latest) return
         // Couldn't check: let them try; saving checks again.
@@ -57,8 +63,14 @@ export function useHandleCheck(value: Ref<string>, opts: { signedIn: boolean; cu
   return { status, statusText, ok }
 }
 
-/** A username to suggest from an email address: the part before the @, tidied up. */
-export function suggestHandle(email: string): string {
-  const base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30)
-  return base.length >= 3 ? base : ''
+/**
+ * The username is the part of the email before the @, give or take dots,
+ * underscores and a number on the end (as Keston ID's profile.HandleIsEmail).
+ * Usernames are shown to everyone, so they mustn't give the address away.
+ */
+export function handleIsEmail(handle: string, email: string): boolean {
+  const alnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const local = alnum(email.split('@')[0] ?? '')
+  const stem = (s: string) => s.replace(/[0-9]+$/, '')
+  return local.length >= 3 && stem(alnum(handle)) === stem(local)
 }

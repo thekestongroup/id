@@ -19,7 +19,7 @@ import KestonIdPage from '../components/KestonIdPage.vue'
 import PasswordRules from '../components/PasswordRules.vue'
 import { api, ApiError, type ClientView, type PublicSettings } from '../lib/api'
 import { follow } from '../lib/session'
-import { suggestHandle, useHandleCheck } from '../lib/handleCheck'
+import { useHandleCheck } from '../lib/handleCheck'
 
 /**
  * Creating a personal Keston account, in three steps on one page: their
@@ -56,7 +56,7 @@ const step = ref<Step>('email')
 const form = reactive({ email: '', code: '', name: '', handle: '', password: '', acceptTerms: false })
 const errors = reactive<{ email?: string; name?: string; handle?: string; password?: string; acceptTerms?: string; form?: string }>({})
 // Their username, checked as it's typed (it starts as one from their email).
-const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: false })
+const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: false, email: () => form.email })
 watch(() => form.handle, () => (errors.handle = undefined))
 const token = ref('')
 const botCheck = ref<InstanceType<typeof BotCheck>>()
@@ -117,7 +117,6 @@ async function checkCode(value = form.code) {
     await api.signUpVerify(challengeId.value, value)
     codeStatus.value = 'success'
     codeText.value = 'Email address confirmed'
-    if (!form.handle) form.handle = suggestHandle(form.email)
     await focusStep('details')
   } catch (e) {
     codeStatus.value = 'error'

@@ -168,7 +168,7 @@ export interface LauncherApp {
 export interface HandleCheck {
   handle: string
   available: boolean
-  reason?: 'format' | 'reserved' | 'taken'
+  reason?: 'format' | 'reserved' | 'email' | 'taken'
   message?: string
 }
 

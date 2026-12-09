@@ -45,9 +45,10 @@ export const en = {
     checking: 'Checking username…',
     available: 'Username available',
     taken: 'Username taken',
+    email: "Choose a username that isn't your email address",
     format: 'Use 3 to 30 lowercase letters, numbers or underscores',
     required: 'Choose a username',
-    signUpHelper: 'How people find and mention you in every Keston app. You can change it later.',
+    signUpHelper: "How people find and mention you in every Keston app. Everyone can see it, so don't use your email address. You can change it later.",
   },
   workDetails: {
     title: 'Work details',

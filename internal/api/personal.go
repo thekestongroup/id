@@ -262,7 +262,7 @@ func (a *API) signUpComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	var handle string
 	if body.Handle != "" {
-		check := a.checkHandle(r, body.Handle, "")
+		check := a.checkHandle(r, body.Handle, "", c.Email)
 		if !check.Available {
 			writeFieldError(w, "handle", check.Message)
 			return

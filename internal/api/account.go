@@ -458,7 +458,7 @@ func (a *API) updateProfile(w http.ResponseWriter, r *http.Request) {
 	var handle *string
 	if body.Handle != nil {
 		if h := profile.NormaliseHandle(*body.Handle); h != cur.user.Handle {
-			check := a.checkHandle(r, h, cur.user.ID)
+			check := a.checkHandle(r, h, cur.user.ID, cur.user.Email)
 			if !check.Available && check.Reason != "taken" { // taken: the database says, below
 				writeFieldError(w, "handle", check.Message)
 				return

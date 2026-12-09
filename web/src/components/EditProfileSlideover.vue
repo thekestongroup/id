@@ -25,7 +25,7 @@ const form = reactive({ name: '', username: '', handle: '' })
 const errors = reactive<{ name?: string; username?: string; handle?: string; picture?: string }>({})
 const status = ref<ButtonStatus>('idle')
 // The username, checked as it's typed.
-const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: true, current: () => me.value?.user.handle })
+const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: true, current: () => me.value?.user.handle, email: () => me.value?.user.email })
 watch(() => form.handle, () => (errors.handle = undefined))
 const pictureBusy = ref(false)
 
