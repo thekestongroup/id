@@ -12,8 +12,8 @@ importers:
         specifier: ^1.86.0
         version: 1.86.0(vue@3.5.46(typescript@6.0.3))
       '@thekestongroup/ui':
-        specifier: ^0.25.0
-        version: 0.25.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.25(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))
+        specifier: ^0.32.0
+        version: 0.32.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.25(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))
       vue:
         specifier: ^3.5.46
         version: 3.5.46(typescript@6.0.3)
@@ -89,6 +89,9 @@ packages:
   '@babel/types@8.1.5':
     resolution: {integrity: sha512-mhkINmhKZEvtLntIA9t/ZT1x+1ESsywcPqoJz8gYfJLyn7R4MPiJrXTWb0u6dC0l3ztVmZTUirvs6GpIRq1StQ==}
     engines: {node: ^22.18.0 || >=24.11.0}
+
+  '@discordapp/twemoji@17.0.3':
+    resolution: {integrity: sha512-vSfSVq5y1bsvS9Qyp71yp2lsltM6RnTuoXpJ9UndzFLiur7foa8CfkjWkwJjWIUcOcnaG10fYOnPw9D9Vt79vg==}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -361,8 +364,8 @@ packages:
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
 
-  '@thekestongroup/ui@0.25.0':
-    resolution: {integrity: sha512-5vZvneQW5H5BXvl0Bf5kEkth94Z7uZ/r1CXfySwRK4tyPinT84xNVOJFlIHPejliM2a4O7iY4jz0dkFSfsMM/g==}
+  '@thekestongroup/ui@0.32.0':
+    resolution: {integrity: sha512-oxq5vrcljecYybdvkGsELaKrXhnH/LmwxS7bMGcidKmbaTgVqPWJyl+GGMcu8+MjN08ro5Eo1GmFcTpHfHmcXw==}
     peerDependencies:
       vue: ^3.5.0
       vue-i18n: ^11.0.0
@@ -442,6 +445,9 @@ packages:
       '@tiptap/core': 3.34.0
       '@tiptap/pm': 3.34.0
       vue: ^3.0.0
+
+  '@twemoji/parser@17.0.2':
+    resolution: {integrity: sha512-X/P7pHsGOxnrupQYUVetIeuxBGgffFu8CLwoPMMjH9CWmQvlXiCpbTW/BXxMOCWXQojgHdmgdvm6IsCqAQ5nxA==}
 
   '@types/estree@1.0.11':
     resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
@@ -657,6 +663,10 @@ packages:
       picomatch:
         optional: true
 
+  fs-extra@8.1.0:
+    resolution: {integrity: sha512-yhlQgA6mnOJUKOsRUFsgJdQCvkKhcz8tlZG5HBQfReYZy46OwLcY+Zia0mtdHsOo9y/hP+CxMN0TU9QxoOtG4g==}
+    engines: {node: '>=6 <7 || >=8'}
+
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -671,6 +681,12 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
+
+  jsonfile@4.0.0:
+    resolution: {integrity: sha512-m6F1R3z8jjlf2imQHS2Qez5sjKWQzbuuhuJ/FKYFRZvPE3PuHcSMVZzfsLhGVOkfd20obL5SWEBew5ShlquNxg==}
+
+  jsonfile@5.0.0:
+    resolution: {integrity: sha512-NQRZ5CRo74MhMMC3/3r5g2k4fjodJ/wh8MxjFbCViWKFjxrnudWSY5vomh+23ZaXzAS7J3fBZIR2dV6WbmfM0w==}
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -920,6 +936,10 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
+  universalify@0.1.2:
+    resolution: {integrity: sha512-rBJeI5CXAlmy1pV+617WB9J63U6XcazHHF2f2dbJix4XzpUF0RS3Zbj0FGIOCAva5P/d/GBOYaACQ1w+0azUkg==}
+    engines: {node: '>= 4.0.0'}
+
   unplugin-utils@0.3.2:
     resolution: {integrity: sha512-xVToRh2CTmLk2HnEG7ac4rl1MJTT3RFkpS8B++/SnB0kXvuaavD+n3m/vrzyWQOdJNSZQACnbz01pnppbwV5BA==}
     engines: {node: '>=20.19.0'}
@@ -1094,6 +1114,13 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 8.1.5
       '@babel/helper-validator-identifier': 8.1.5
+
+  '@discordapp/twemoji@17.0.3':
+    dependencies:
+      '@twemoji/parser': 17.0.2
+      fs-extra: 8.1.0
+      jsonfile: 5.0.0
+      universalify: 0.1.2
 
   '@floating-ui/core@1.8.0':
     dependencies:
@@ -1294,8 +1321,9 @@ snapshots:
       '@tanstack/virtual-core': 3.19.11
       vue: 3.5.46(typescript@6.0.3)
 
-  '@thekestongroup/ui@0.25.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.25(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))':
+  '@thekestongroup/ui@0.32.0(@floating-ui/dom@1.8.0)(vue-i18n@11.4.25(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))':
     dependencies:
+      '@discordapp/twemoji': 17.0.3
       '@fontsource/lato': 5.3.0
       '@internationalized/date': 3.12.4
       '@lucide/vue': 1.86.0(vue@3.5.46(typescript@6.0.3))
@@ -1401,6 +1429,8 @@ snapshots:
     optionalDependencies:
       '@tiptap/extension-bubble-menu': 3.34.0(@tiptap/core@3.34.0(@tiptap/pm@3.34.0))(@tiptap/pm@3.34.0)
       '@tiptap/extension-floating-menu': 3.34.0(@floating-ui/dom@1.8.0)(@tiptap/core@3.34.0(@tiptap/pm@3.34.0))(@tiptap/pm@3.34.0)
+
+  '@twemoji/parser@17.0.2': {}
 
   '@types/estree@1.0.11': {}
 
@@ -1656,6 +1686,12 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
+  fs-extra@8.1.0:
+    dependencies:
+      graceful-fs: 4.2.11
+      jsonfile: 4.0.0
+      universalify: 0.1.2
+
   fsevents@2.3.3:
     optional: true
 
@@ -1664,6 +1700,16 @@ snapshots:
   hookable@5.5.3: {}
 
   jiti@2.7.0: {}
+
+  jsonfile@4.0.0:
+    optionalDependencies:
+      graceful-fs: 4.2.11
+
+  jsonfile@5.0.0:
+    dependencies:
+      universalify: 0.1.2
+    optionalDependencies:
+      graceful-fs: 4.2.11
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -1929,6 +1975,8 @@ snapshots:
   ufo@1.6.4: {}
 
   undici-types@8.9.0: {}
+
+  universalify@0.1.2: {}
 
   unplugin-utils@0.3.2:
     dependencies:

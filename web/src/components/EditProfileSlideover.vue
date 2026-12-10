@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { AtSign, ImageUp, Trash2 } from '@lucide/vue'
-import { Avatar, Button, type ButtonStatus, FileUpload, Input, Slideover, useNotifications } from '@thekestongroup/ui'
-import { computed, reactive, ref, toRef, watch } from 'vue'
+import { Avatar, Button, type ButtonStatus, FileUpload, ImageCropper, Input, Slideover, useNotifications } from '@thekestongroup/ui'
+import { computed, onBeforeUnmount, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../lib/api'
 import { loadMe, me } from '../lib/session'
@@ -76,18 +76,51 @@ async function save() {
   }
 }
 
-async function upload([file]: File[]) {
+// A picture they've chosen, being cropped before it's uploaded.
+const choosing = ref<{ url: string; type: string }>()
+const cropper = ref<InstanceType<typeof ImageCropper>>()
+// Uploaded at the size it's shown at most (Avatars are up to 256px; twice that for sharp screens).
+const PICTURE_SIZE = 512
+
+function stopChoosing() {
+  if (choosing.value) URL.revokeObjectURL(choosing.value.url)
+  choosing.value = undefined
+}
+onBeforeUnmount(stopChoosing)
+watch(open, (isOpen) => !isOpen && stopChoosing())
+
+function choose([file]: File[]) {
   if (!file) return
+  errors.picture = undefined
+  if (file.size > 20 * 1024 * 1024) {
+    errors.picture = t('profilePicture.tooBig')
+    return
+  }
+  stopChoosing()
+  choosing.value = { url: URL.createObjectURL(file), type: file.type }
+}
+
+async function upload() {
+  if (!cropper.value || !choosing.value) return
   pictureBusy.value = true
   errors.picture = undefined
   try {
-    await api.setPicture(file)
+    // PNGs and GIFs may be see-through: keep them PNG. Photos as JPEG, smaller.
+    const type = choosing.value.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
+    const blob = await cropper.value.toBlob({ type, quality: 0.9, maxSize: PICTURE_SIZE })
+    await api.setPicture(new File([blob], type === 'image/jpeg' ? 'picture.jpg' : 'picture.png', { type }))
     await loadMe(true)
+    stopChoosing()
   } catch (e) {
     errors.picture = message(e)
   } finally {
     pictureBusy.value = false
   }
+}
+
+function cropFailed() {
+  stopChoosing()
+  errors.picture = t('profilePicture.couldntOpen')
 }
 
 async function removePicture() {
@@ -111,28 +144,46 @@ const unsaved = useUnsaved(open, () => [form, work])
     <template #body>
       <form v-if="me" class="flex flex-col gap-6" novalidate @submit.prevent="save">
         <div v-if="me.editable.picture" class="flex flex-col gap-3">
-          <p class="text-sm font-bold">Profile picture</p>
-          <div class="flex items-center gap-4">
+          <p class="text-sm font-bold">{{ t('profilePicture.title') }}</p>
+          <template v-if="choosing">
+            <p class="text-sm text-ink/65">{{ t('profilePicture.cropHelp') }}</p>
+            <ImageCropper
+              ref="cropper"
+              :src="choosing.url"
+              :aspect="1"
+              overlay="circle"
+              :label="t('profilePicture.cropLabel')"
+              class="max-w-sm"
+              @error="cropFailed"
+            />
+            <div class="flex flex-wrap gap-2">
+              <Button size="sm" variant="primary" :status="pictureBusy ? 'loading' : 'idle'" :loading-text="t('profilePicture.uploading')" @click="upload">
+                {{ t('profilePicture.use') }}
+              </Button>
+              <Button size="sm" :disabled="pictureBusy" @click="stopChoosing">{{ t('profilePicture.cancel') }}</Button>
+            </div>
+          </template>
+          <div v-else class="flex items-center gap-4">
             <Avatar :user="me.user" size="xl" decorative />
             <div class="flex flex-wrap gap-2">
               <FileUpload
                 size="sm"
                 accept="image/png,image/jpeg,image/gif"
-                :label="me.user.avatar ? 'Change picture' : 'Add a picture'"
+                :label="me.user.avatar ? t('profilePicture.change') : t('profilePicture.add')"
                 :status="pictureBusy ? 'loading' : 'idle'"
-                loading-text="Uploading"
-                @select="upload"
+                :loading-text="t('profilePicture.uploading')"
+                @select="choose"
               >
                 <template #leading><ImageUp /></template>
               </FileUpload>
               <Button v-if="me.user.avatar" size="sm" variant="ghost" :disabled="pictureBusy" @click="removePicture">
                 <template #leading><Trash2 /></template>
-                Remove
+                {{ t('profilePicture.remove') }}
               </Button>
             </div>
           </div>
           <p v-if="errors.picture" class="text-sm text-red-fg" role="alert">{{ errors.picture }}</p>
-          <p v-else class="text-xs text-ink/65">PNG, JPEG or GIF, under 2 MB. Square pictures look best.</p>
+          <p v-else-if="!choosing" class="text-xs text-ink/65">{{ t('profilePicture.helper') }}</p>
         </div>
 
         <Input v-if="me.editable.name" v-model="form.name" label="Name" autocomplete="name" :error-text="errors.name" />
