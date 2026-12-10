@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { AtSign, ImageUp, Trash2 } from '@lucide/vue'
-import { Avatar, Button, type ButtonStatus, FileUpload, ImageCropper, Input, Slideover, useNotifications } from '@thekestongroup/ui'
+import { AtSign, ImageUp, Trash2, Undo2 } from '@lucide/vue'
+import { Avatar, Button, type ButtonStatus, ConfirmDialog, FileUpload, ImageCropper, Input, Slideover, useNotifications } from '@thekestongroup/ui'
 import { computed, onBeforeUnmount, reactive, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../lib/api'
@@ -27,7 +27,6 @@ const status = ref<ButtonStatus>('idle')
 // The username, checked as it's typed.
 const handleCheck = useHandleCheck(toRef(form, 'handle'), { signedIn: true, current: () => me.value?.user.handle, email: () => me.value?.user.email })
 watch(() => form.handle, () => (errors.handle = undefined))
-const pictureBusy = ref(false)
 
 watch(open, (isOpen) => {
   if (!isOpen || !me.value) return
@@ -57,14 +56,19 @@ async function save() {
     changes.handle = handle
   }
   for (const k of workKeys) if (m.editable[k] && work[k].trim() !== m.profile.fields[k]) changes[k] = work[k].trim()
-  if (!Object.keys(changes).length) {
+  const pictureChange = picture.value
+  if (!Object.keys(changes).length && !pictureChange) {
     open.value = false
     return
   }
   status.value = 'loading'
-  Object.assign(errors, { name: undefined, username: undefined, handle: undefined })
+  Object.assign(errors, { name: undefined, username: undefined, handle: undefined, picture: undefined })
   try {
-    await api.updateProfile(changes)
+    // The new picture (or its removal) first: it's what they changed most visibly.
+    if (pictureChange === 'remove') await api.removePicture()
+    else if (pictureChange) await api.setPicture(pictureChange.file)
+    discardPicture()
+    if (Object.keys(changes).length) await api.updateProfile(changes)
     await loadMe(true)
     open.value = false
     notify({ type: 'success', title: 'Profile updated' })
@@ -76,18 +80,40 @@ async function save() {
   }
 }
 
-// A picture they've chosen, being cropped before it's uploaded.
+// Changing the picture: choosing one opens a window to crop it in; the
+// cropped picture then shows here, and is uploaded with everything else
+// when they press Save (removing it too).
 const choosing = ref<{ url: string; type: string }>()
+const cropOpen = ref(false)
 const cropper = ref<InstanceType<typeof ImageCropper>>()
+const cropping = ref(false)
+// What Save will do to the picture: a new one (with a preview) or 'remove'.
+const picture = ref<{ file: File; url: string } | 'remove'>()
 // Uploaded at the size it's shown at most (Avatars are up to 256px; twice that for sharp screens).
 const PICTURE_SIZE = 512
+
+// The picture as it will be once saved.
+const shownUser = computed(() => {
+  const u = me.value?.user
+  if (!u) return u
+  if (picture.value === 'remove') return { ...u, avatar: undefined }
+  if (picture.value) return { ...u, avatar: picture.value.url }
+  return u
+})
 
 function stopChoosing() {
   if (choosing.value) URL.revokeObjectURL(choosing.value.url)
   choosing.value = undefined
+  cropOpen.value = false
 }
-onBeforeUnmount(stopChoosing)
-watch(open, (isOpen) => !isOpen && stopChoosing())
+function discardPicture() {
+  if (picture.value && picture.value !== 'remove') URL.revokeObjectURL(picture.value.url)
+  picture.value = undefined
+}
+onBeforeUnmount(() => (stopChoosing(), discardPicture()))
+watch(open, (isOpen) => !isOpen && (stopChoosing(), discardPicture()))
+// Cancelling the crop window: the picture stays as it was.
+watch(cropOpen, (isOpen) => !isOpen && !cropping.value && choosing.value && stopChoosing())
 
 function choose([file]: File[]) {
   if (!file) return
@@ -98,23 +124,26 @@ function choose([file]: File[]) {
   }
   stopChoosing()
   choosing.value = { url: URL.createObjectURL(file), type: file.type }
+  cropOpen.value = true
 }
 
-async function upload() {
+// "Use this picture": crop it, show it, and close the window (not uploaded yet).
+async function useCropped() {
   if (!cropper.value || !choosing.value) return
-  pictureBusy.value = true
-  errors.picture = undefined
+  cropping.value = true
   try {
     // PNGs and GIFs may be see-through: keep them PNG. Photos as JPEG, smaller.
     const type = choosing.value.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
     const blob = await cropper.value.toBlob({ type, quality: 0.9, maxSize: PICTURE_SIZE })
-    await api.setPicture(new File([blob], type === 'image/jpeg' ? 'picture.jpg' : 'picture.png', { type }))
-    await loadMe(true)
+    const file = new File([blob], type === 'image/jpeg' ? 'picture.jpg' : 'picture.png', { type })
+    discardPicture()
+    picture.value = { file, url: URL.createObjectURL(file) }
     stopChoosing()
   } catch (e) {
     errors.picture = message(e)
+    stopChoosing()
   } finally {
-    pictureBusy.value = false
+    cropping.value = false
   }
 }
 
@@ -123,20 +152,13 @@ function cropFailed() {
   errors.picture = t('profilePicture.couldntOpen')
 }
 
-async function removePicture() {
-  pictureBusy.value = true
-  try {
-    await api.removePicture()
-    await loadMe(true)
-  } catch (e) {
-    errors.picture = message(e)
-  } finally {
-    pictureBusy.value = false
-  }
+function removePicture() {
+  discardPicture()
+  picture.value = 'remove'
 }
 
 // Closing with changes asks first.
-const unsaved = useUnsaved(open, () => [form, work])
+const unsaved = useUnsaved(open, () => [form, work, picture.value === 'remove' ? 'remove' : picture.value?.url])
 </script>
 
 <template>
@@ -145,45 +167,55 @@ const unsaved = useUnsaved(open, () => [form, work])
       <form v-if="me" class="flex flex-col gap-6" novalidate @submit.prevent="save">
         <div v-if="me.editable.picture" class="flex flex-col gap-3">
           <p class="text-sm font-bold">{{ t('profilePicture.title') }}</p>
-          <template v-if="choosing">
-            <p class="text-sm text-ink/65">{{ t('profilePicture.cropHelp') }}</p>
-            <ImageCropper
-              ref="cropper"
-              :src="choosing.url"
-              :aspect="1"
-              overlay="circle"
-              :label="t('profilePicture.cropLabel')"
-              class="max-w-sm"
-              @error="cropFailed"
-            />
-            <div class="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" :status="pictureBusy ? 'loading' : 'idle'" :loading-text="t('profilePicture.uploading')" @click="upload">
-                {{ t('profilePicture.use') }}
-              </Button>
-              <Button size="sm" :disabled="pictureBusy" @click="stopChoosing">{{ t('profilePicture.cancel') }}</Button>
-            </div>
-          </template>
-          <div v-else class="flex items-center gap-4">
-            <Avatar :user="me.user" size="xl" decorative />
+          <div class="flex items-center gap-4">
+            <Avatar :user="shownUser!" size="xl" decorative />
             <div class="flex flex-wrap gap-2">
               <FileUpload
                 size="sm"
                 accept="image/png,image/jpeg,image/gif"
-                :label="me.user.avatar ? t('profilePicture.change') : t('profilePicture.add')"
-                :status="pictureBusy ? 'loading' : 'idle'"
-                :loading-text="t('profilePicture.uploading')"
+                :label="shownUser?.avatar ? t('profilePicture.change') : t('profilePicture.add')"
+                :disabled="status !== 'idle'"
                 @select="choose"
               >
                 <template #leading><ImageUp /></template>
               </FileUpload>
-              <Button v-if="me.user.avatar" size="sm" variant="ghost" :disabled="pictureBusy" @click="removePicture">
+              <Button v-if="picture" size="sm" variant="ghost" :disabled="status !== 'idle'" @click="discardPicture">
+                <template #leading><Undo2 /></template>
+                {{ t('profilePicture.undo') }}
+              </Button>
+              <Button v-else-if="me.user.avatar" size="sm" variant="ghost" :disabled="status !== 'idle'" @click="removePicture">
                 <template #leading><Trash2 /></template>
                 {{ t('profilePicture.remove') }}
               </Button>
             </div>
           </div>
           <p v-if="errors.picture" class="text-sm text-red-fg" role="alert">{{ errors.picture }}</p>
-          <p v-else-if="!choosing" class="text-xs text-ink/65">{{ t('profilePicture.helper') }}</p>
+          <p v-else-if="picture" class="text-xs text-ink/65" role="status">{{ picture === 'remove' ? t('profilePicture.removing') : t('profilePicture.pending') }}</p>
+          <p v-else class="text-xs text-ink/65">{{ t('profilePicture.helper') }}</p>
+          <!-- Cropping, in a window of its own over the form. -->
+          <ConfirmDialog
+            v-model:open="cropOpen"
+            :title="t('profilePicture.cropTitle')"
+            :confirm-label="t('profilePicture.use')"
+            :cancel-label="t('profilePicture.cancel')"
+            :status="cropping ? 'loading' : 'idle'"
+            @confirm="useCropped"
+          >
+            <template #description>
+              <div class="flex flex-col gap-3">
+                <p>{{ t('profilePicture.cropHelp') }}</p>
+                <ImageCropper
+                  v-if="choosing"
+                  ref="cropper"
+                  :src="choosing.url"
+                  :aspect="1"
+                  overlay="circle"
+                  :label="t('profilePicture.cropLabel')"
+                  @error="cropFailed"
+                />
+              </div>
+            </template>
+          </ConfirmDialog>
         </div>
 
         <Input v-if="me.editable.name" v-model="form.name" label="Name" autocomplete="name" :error-text="errors.name" />
