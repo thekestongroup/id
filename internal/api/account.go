@@ -1,12 +1,12 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"github.com/thekestongroup/id/internal/clientip"
 	"io"
 	"net/http"
 	"sort"
@@ -17,6 +17,8 @@ import (
 	"github.com/pquerna/otp/totp"
 	"rsc.io/qr"
 
+	"github.com/thekestongroup/id/internal/clientip"
+	kmail "github.com/thekestongroup/id/internal/mail"
 	"github.com/thekestongroup/id/internal/policy"
 	"github.com/thekestongroup/id/internal/principal"
 	"github.com/thekestongroup/id/internal/profile"
@@ -288,7 +290,51 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request) {
 			a.end(ctx, s.ID)
 		}
 	}
+	a.sendAlert(ctx, kmail.PasswordChanged(cur.user.Email, a.cfg.Issuer))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) sendAlert(ctx context.Context, msg kmail.Message) {
+	if msg.To == "" {
+		return
+	}
+	go func() {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = a.send(c, msg)
+	}()
+}
+
+func friendlyDevice(ua string) string {
+	var browser, osName string
+	switch {
+	case strings.Contains(ua, "Edg/"):
+		browser = "Edge"
+	case strings.Contains(ua, "Chrome/"):
+		browser = "Chrome"
+	case strings.Contains(ua, "Firefox/"):
+		browser = "Firefox"
+	case strings.Contains(ua, "Safari/"):
+		browser = "Safari"
+	default:
+		browser = "a browser"
+	}
+	switch {
+	case strings.Contains(ua, "iPhone"), strings.Contains(ua, "iPad"):
+		osName = "iOS"
+	case strings.Contains(ua, "Android"):
+		osName = "Android"
+	case strings.Contains(ua, "Mac OS X"):
+		osName = "Mac"
+	case strings.Contains(ua, "Windows"):
+		osName = "Windows"
+	case strings.Contains(ua, "Linux"):
+		osName = "Linux"
+	}
+	if osName != "" {
+		return browser + " on " + osName
+	}
+	return browser
 }
 
 // POST /v1/me/mfa/setup: a new authenticator secret, not yet on.
@@ -354,6 +400,35 @@ func (a *API) mfaEnable(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	a.sendAlert(ctx, kmail.MFAEnabledAlert(user.Email, a.cfg.Issuer))
+	writeJSON(w, http.StatusOK, map[string]any{"backupCodes": codes})
+}
+
+// POST /v1/me/mfa/backup-codes {password?}: creates 10 fresh backup codes,
+// replacing any earlier unused ones.
+func (a *API) mfaRegenerateBackupCodes(w http.ResponseWriter, r *http.Request) {
+	cur := from(r)
+	if !cur.user.TOTPEnabled {
+		writeError(w, http.StatusConflict, "not_enabled", "Turn on your authenticator app first.")
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := decodeOptional(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "Couldn't read the request.")
+		return
+	}
+	if !a.requireRecentOrPassword(w, r, cur, body.Password, "Enter your password to create new backup codes.") {
+		return
+	}
+	ctx := r.Context()
+	codes, hashes := backupCodes(10)
+	if err := a.store.SetBackupCodes(ctx, cur.user.ID, hashes); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	a.sendAlert(ctx, kmail.BackupCodesRegeneratedAlert(cur.user.Email, a.cfg.Issuer))
 	writeJSON(w, http.StatusOK, map[string]any{"backupCodes": codes})
 }
 
@@ -375,10 +450,20 @@ func (a *API) mfaDisable(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "password", "That isn't your password")
 		return
 	}
-	if err := a.store.DisableTOTP(r.Context(), cur.user.ID); err != nil {
+	ctx := r.Context()
+	if err := a.store.DisableTOTP(ctx, cur.user.ID); err != nil {
 		serverError(w, r, err)
 		return
 	}
+	// Revoke other active sessions & app tokens when downgrading MFA.
+	if others, err := a.store.SessionsForUser(ctx, cur.user.ID); err == nil {
+		for _, s := range others {
+			if s.ID != cur.sessionID() {
+				a.end(ctx, s.ID)
+			}
+		}
+	}
+	a.sendAlert(ctx, kmail.MFADisabledAlert(cur.user.Email, a.cfg.Issuer))
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -99,12 +99,17 @@ type LicenceIssue struct {
 // GroupLicenceIssues: the members of a group who have no seat for a product
 // the group gives them, in the order they'd get one.
 func (s *Store) GroupLicenceIssues(ctx context.Context, orgID, groupID string) ([]LicenceIssue, error) {
-	rows, err := s.DB.Query(ctx, `SELECT u.id::text, u.name, u.email, array_agg(e.client_id ORDER BY e.client_id)
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE sub AS (
+		SELECT $2::uuid AS id
+		UNION
+		SELECT gn.child_group_id FROM group_nested gn JOIN sub s ON gn.parent_group_id = s.id
+	) SELECT u.id::text, u.name, u.email, array_agg(DISTINCT e.client_id ORDER BY e.client_id)
 		FROM group_members m
-		JOIN group_licences gl ON gl.group_id = m.group_id
+		JOIN sub s ON s.id = m.group_id
+		JOIN group_licences gl ON gl.group_id = $2::uuid
 		JOIN effective_licences e ON e.user_id = m.user_id AND e.client_id = gl.client_id AND e.organisation_id = $1
 		JOIN users u ON u.id = m.user_id
-		WHERE m.group_id = $2 AND NOT e.licensed
+		WHERE NOT e.licensed
 		GROUP BY u.id, u.name, u.email ORDER BY min(e.since), min(e.joined), u.id`, orgID, groupID)
 	if err != nil {
 		return nil, err

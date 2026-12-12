@@ -95,6 +95,19 @@ func (a *API) requiredActions(ctx context.Context, cur *current, sc store.SignIn
 		// A new personal account: suggested once, "Skip for now".
 		out = append(out, ActionMFA)
 	}
+	if !hasMFA && !slices.Contains(out, ActionMFA) {
+		if ca, err := a.store.EvaluateConditionalAccessForUser(ctx, cur.user, sc); err != nil {
+			return nil, err
+		} else if ca != nil && ca.Action == store.CARequireMFA {
+			if !cur.session.MFAEnrolRequired {
+				if err := a.store.MarkMFAEnrolRequired(ctx, cur.session.ID); err != nil {
+					return nil, err
+				}
+				cur.session.MFAEnrolRequired = true
+			}
+			out = append(out, ActionMFA)
+		}
+	}
 	return out, nil
 }
 
@@ -178,7 +191,7 @@ func (a *API) settle(ctx context.Context, cur *current, sc store.SignInContext) 
 		}
 		if changed {
 			cur.session = s
-			a.signedInFully(ctx, cur.user)
+			a.signedInFully(ctx, cur.user, cur.session)
 		}
 	}
 	return actions, nil

@@ -81,6 +81,13 @@ func (s *Store) DeletePasskey(ctx context.Context, userID, id string) error {
 	return err
 }
 
+// DeletePasskeyNamed deletes one passkey and returns its name.
+func (s *Store) DeletePasskeyNamed(ctx context.Context, userID, id string) (string, error) {
+	var name string
+	err := s.DB.QueryRow(ctx, `DELETE FROM passkeys WHERE id = $2 AND user_id = $1 RETURNING name`, userID, id).Scan(&name)
+	return name, notFound(err)
+}
+
 // DeletePasskeys removes all of someone's passkeys (an admin turning off
 // their MFA), returning how many there were.
 func (s *Store) DeletePasskeys(ctx context.Context, userID string) (int, error) {

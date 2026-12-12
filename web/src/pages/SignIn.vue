@@ -6,7 +6,7 @@ import { RouterLink } from 'vue-router'
 import FlowState from '../components/FlowState.vue'
 import KestonIdPage from '../components/KestonIdPage.vue'
 import SplitCard from '../components/SplitCard.vue'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, type BrandingView } from '../lib/api'
 import { autofillSupported, cancelled, passkeyError, passkeySignIn, passkeysSupported } from '../lib/passkeys'
 import { useFlow } from '../lib/useFlow'
 
@@ -107,11 +107,32 @@ const offerSignUp = computed(
 onMounted(async () => {
   signedInCount.value = new Set((await api.accounts().catch(() => [])).filter((a) => a.id).map((a) => a.id)).size
 })
+
+const domainBranding = ref<BrandingView>()
+let brandTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => form.email,
+  (email) => {
+    clearTimeout(brandTimer)
+    const at = email.trim().indexOf('@')
+    const domain = at >= 0 ? email.trim().slice(at + 1).toLowerCase() : ''
+    if (!domain.includes('.')) {
+      domainBranding.value = undefined
+      return
+    }
+    brandTimer = setTimeout(async () => {
+      const b = await api.branding(domain, client.value?.id).catch(() => undefined)
+      domainBranding.value = b && (b.logoUrl || b.accentColor || b.backgroundColor || b.signInTitle || b.signInSubtitle || b.supportUrl) ? b : undefined
+    }, 250)
+  },
+)
+onBeforeUnmount(() => clearTimeout(brandTimer))
+const activeBranding = computed(() => domainBranding.value ?? flow.value?.branding)
 </script>
 
 <template>
   <!-- Wide like Choose an account; a narrow card if it can't go on. -->
-  <KestonIdPage :app="client" :wide="!flowError">
+  <KestonIdPage :app="client" :branding="activeBranding" :wide="!flowError">
     <FlowState :loading="loading" :error="flowError" :refused="refused">
       <!-- Back to the signed-in accounts: above the card, like a back link
            (on phones, at the top of the page, in line with the content). -->
@@ -126,9 +147,9 @@ onMounted(async () => {
             Use a signed-in account
           </Link>
         </p>
-        <SplitCard :client="client" title="Sign in" intro="with your Keston account">
+        <SplitCard :client="client" :branding="activeBranding" title="Sign in" intro="with your Keston account">
           <form class="flex flex-col gap-4" novalidate @submit.prevent="signIn">
-            <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email">
+            <Input v-model="form.email" label="Email" type="email" autocomplete="username webauthn" :error-text="errors.email" @input="form.email = ($event.target as HTMLInputElement).value">
               <template #leading><Mail /></template>
             </Input>
             <!-- Forgot password? shows by the label but is reached by Tab after

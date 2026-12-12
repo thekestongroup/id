@@ -24,10 +24,19 @@ func isAdmin(r *http.Request) bool {
 	return u.PlatformAdmin || u.Role == "global_admin" || len(callerPerms(r)) > 0
 }
 
-// needAdmin lets only admins through.
-func needAdmin(next http.Handler) http.Handler {
+// needAdmin lets home admins and guest admins with permissions through.
+func (a *API) needAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isAdmin(r) {
+		if isAdmin(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ok, err := a.store.HasGuestAdminAccess(r.Context(), caller(r))
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if !ok {
 			writeError(w, http.StatusForbidden, "forbidden", "Only admins can see this.")
 			return
 		}
@@ -54,7 +63,7 @@ func (a *API) auditPlatform(r *http.Request, action, targetType, id, name, summa
 }
 
 func (a *API) healthRoutes(r chi.Router) {
-	r.With(needAdmin).Get("/health", a.getHealth)
+	r.With(a.needAdmin).Get("/health", a.getHealth)
 	r.With(needTKG).Post("/health/incidents", a.createIncident)
 	r.With(needTKG).Post("/health/incidents/{id}/updates", a.updateIncident)
 	r.With(needTKG).Post("/health/maintenance", a.createMaintenance)

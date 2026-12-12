@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -104,7 +105,7 @@ func (a *API) group(w http.ResponseWriter, r *http.Request) *store.Group {
 	return g
 }
 
-// GET …/groups/{id}: the group and its members.
+// GET …/groups/{id}: the group, its direct members, nested groups, and inherited members.
 func (a *API) getGroup(w http.ResponseWriter, r *http.Request) {
 	g := a.group(w, r)
 	if g == nil {
@@ -115,16 +116,40 @@ func (a *API) getGroup(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	inherited, err := a.store.InheritedGroupMembers(r.Context(), g.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	children, err := a.store.ChildGroups(r.Context(), organisation(r).ID, g.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	parents, err := a.store.ParentGroups(r.Context(), organisation(r).ID, g.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	passkeys, err := a.store.PasskeyCounts(r.Context(), organisation(r).ID)
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	out := make([]userJSON, len(members))
-	for i := range members {
-		out[i] = withPasskeys(a.userView(&members[i]), passkeys[members[i].ID])
+	toView := func(list []store.User) []userJSON {
+		out := make([]userJSON, len(list))
+		for i := range list {
+			out[i] = withPasskeys(a.userView(&list[i]), passkeys[list[i].ID])
+		}
+		return out
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"group": g, "members": out})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"group":            g,
+		"members":          toView(members),
+		"inheritedMembers": toView(inherited),
+		"childGroups":      children,
+		"parentGroups":     parents,
+	})
 }
 
 func (a *API) renameGroup(w http.ResponseWriter, r *http.Request) {
@@ -243,6 +268,91 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r, store.ActionGroupMemberRemoved, aboutUser(u), "Group: "+g.Name)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) addChildGroup(w http.ResponseWriter, r *http.Request) {
+	g := a.group(w, r)
+	if g == nil || !mayChangeGroup(w, r, g) {
+		return
+	}
+	childID := chi.URLParam(r, "childGroupID")
+	child, err := a.store.Group(r.Context(), organisation(r).ID, childID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "That group doesn't exist.")
+		return
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	err = a.store.AddChildGroup(r.Context(), organisation(r).ID, g.ID, child.ID)
+	if errors.Is(err, store.ErrGroupCycle) {
+		writeError(w, http.StatusConflict, "group_cycle", "Adding that group would create a circular nesting loop.")
+		return
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "That group doesn't exist.")
+		return
+	}
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	a.audit(r, store.ActionGroupChildAdded, aboutGroup(g), "Nested group: "+child.Name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) removeChildGroup(w http.ResponseWriter, r *http.Request) {
+	g := a.group(w, r)
+	if g == nil || !mayChangeGroup(w, r, g) {
+		return
+	}
+	childID := chi.URLParam(r, "childGroupID")
+	child, _ := a.store.Group(r.Context(), organisation(r).ID, childID)
+	if err := a.store.RemoveChildGroup(r.Context(), organisation(r).ID, g.ID, childID); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "That nested group link doesn't exist.")
+		return
+	} else if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	summary := "Removed nested group"
+	if child != nil {
+		summary = "Removed nested group: " + child.Name
+	}
+	a.audit(r, store.ActionGroupChildRemoved, aboutGroup(g), summary)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) putGroupScope(w http.ResponseWriter, r *http.Request) {
+	g := a.group(w, r)
+	if g == nil || !mayChangeGroup(w, r, g) {
+		return
+	}
+	var body struct {
+		GroupIDs []string `json:"groupIds"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if err := a.store.SetGroupAdminScopes(r.Context(), organisation(r).ID, g.ID, body.GroupIDs); errors.Is(err, store.ErrNotFound) {
+		writeFieldError(w, "groupIds", "Choose from your groups")
+		return
+	} else if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	updated, err := a.store.Group(r.Context(), organisation(r).ID, g.ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	scopeSummary := "Whole organisation"
+	if len(updated.ScopeGroupIDs) > 0 {
+		scopeSummary = strconv.Itoa(len(updated.ScopeGroupIDs)) + " scoped group(s)"
+	}
+	a.audit(r, store.ActionGroupScopeChanged, aboutGroup(updated), scopeSummary)
+	writeJSON(w, http.StatusOK, updated)
 }
 
 // PUT …/groups/{id}/permissions {permissions: [...]}: what the group's users

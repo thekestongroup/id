@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 	"time"
@@ -131,9 +132,35 @@ func (s *Storage) CreateAccessToken(ctx context.Context, req op.TokenRequest) (s
 		sessionID, s.cfg.AccessTokenTTL)
 }
 
+func requestFamilyID(req op.TokenRequest) string {
+	if r, ok := req.(*refreshRequest); ok && r.RefreshToken != nil {
+		return r.FamilyID
+	}
+	return ""
+}
+
+func (s *Storage) handleRefreshReuse(ctx context.Context, r *store.RefreshToken) {
+	if r == nil {
+		return
+	}
+	slog.Warn("refresh token reuse detected", "user", r.UserID, "client", r.ClientID, "family", r.FamilyID)
+	if err := s.store.RevokeRefreshTokenFamily(ctx, r.FamilyID); err != nil {
+		slog.Warn("refresh token family revocation failed", "family", r.FamilyID, "error", err)
+	}
+	if r.SessionID != nil && *r.SessionID != "" {
+		if err := s.EndSession(ctx, *r.SessionID); err != nil {
+			slog.Warn("end session after refresh reuse failed", "session", *r.SessionID, "error", err)
+		}
+		if err := s.store.DeleteSession(ctx, *r.SessionID); err != nil {
+			slog.Warn("delete session after refresh reuse failed", "session", *r.SessionID, "error", err)
+		}
+	}
+}
+
 // CreateAccessAndRefreshTokens issues a new pair. With currentRefreshToken
-// set (a refresh), the old refresh token is used up in the same transaction:
-// rotation, so a stolen refresh token stops working once either party uses it.
+// set (a refresh), the old refresh token is marked used in the same transaction
+// while preserving its rotation family: replaying any used token revokes the
+// entire family and ends the browser session.
 func (s *Storage) CreateAccessAndRefreshTokens(ctx context.Context, req op.TokenRequest,
 	currentRefreshToken string) (string, string, time.Time, error) {
 	clientID, amr, authTime, sessionID := requestInfo(req)
@@ -146,10 +173,18 @@ func (s *Storage) CreateAccessAndRefreshTokens(ctx context.Context, req op.Token
 	}
 	defer tx.Rollback(ctx)
 
+	familyID := requestFamilyID(req)
 	if currentRefreshToken != "" {
-		if _, err := s.store.TakeRefreshToken(ctx, tx, currentRefreshToken); err != nil {
+		old, err := s.store.TakeRefreshToken(ctx, tx, currentRefreshToken)
+		if errors.Is(err, store.ErrRefreshTokenReused) {
+			_ = tx.Rollback(ctx)
+			s.handleRefreshReuse(ctx, old)
 			return "", "", time.Time{}, op.ErrInvalidRefreshToken
 		}
+		if err != nil {
+			return "", "", time.Time{}, op.ErrInvalidRefreshToken
+		}
+		familyID = old.FamilyID
 	}
 	refresh, refreshID, err := s.store.CreateRefreshToken(ctx, tx, &store.RefreshToken{
 		ClientID:  clientID,
@@ -159,6 +194,7 @@ func (s *Storage) CreateAccessAndRefreshTokens(ctx context.Context, req op.Token
 		AMR:       amr,
 		AuthTime:  authTime,
 		SessionID: sessionID,
+		FamilyID:  familyID,
 	}, s.cfg.RefreshTokenTTL)
 	if err != nil {
 		return "", "", time.Time{}, err
@@ -180,6 +216,10 @@ func (s *Storage) TokenRequestByRefreshToken(ctx context.Context, token string) 
 	if err != nil {
 		return nil, op.ErrInvalidRefreshToken
 	}
+	if r.UsedAt != nil {
+		s.handleRefreshReuse(ctx, r)
+		return nil, op.ErrInvalidRefreshToken
+	}
 	if s.canIssue(ctx, r.UserID) != nil {
 		return nil, op.ErrInvalidRefreshToken
 	}
@@ -189,6 +229,10 @@ func (s *Storage) TokenRequestByRefreshToken(ctx context.Context, token string) 
 func (s *Storage) GetRefreshTokenInfo(ctx context.Context, clientID, token string) (string, string, error) {
 	r, err := s.store.RefreshTokenByToken(ctx, token)
 	if err != nil || r.ClientID != clientID {
+		return "", "", op.ErrInvalidRefreshToken
+	}
+	if r.UsedAt != nil {
+		s.handleRefreshReuse(ctx, r)
 		return "", "", op.ErrInvalidRefreshToken
 	}
 	return r.UserID, r.ID, nil
@@ -223,6 +267,10 @@ func (s *Storage) RevokeToken(ctx context.Context, tokenOrID, _ string, clientID
 	if r, err := s.store.RefreshTokenByToken(ctx, tokenOrID); err == nil {
 		if r.ClientID != clientID {
 			return oidc.ErrInvalidClient().WithDescription("token was not issued to this client")
+		}
+		if r.UsedAt != nil {
+			s.handleRefreshReuse(ctx, r)
+			return nil
 		}
 		if err := s.store.DeleteRefreshTokenByID(ctx, r.ID); err != nil {
 			return oidc.ErrServerError()

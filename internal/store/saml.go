@@ -72,24 +72,56 @@ type SAMLCertificate struct {
 	Certificate []byte // DER
 	PrivateKey  []byte // encrypted PKCS#8
 	CreatedAt   time.Time
+	RetiredAt   *time.Time
 }
 
 // SAMLCertificate: the active one (ErrNotFound if none yet).
 func (s *Store) SAMLCertificate(ctx context.Context) (*SAMLCertificate, error) {
 	var c SAMLCertificate
-	err := s.DB.QueryRow(ctx, `SELECT id, certificate, private_key, created_at FROM saml_certificates
+	err := s.DB.QueryRow(ctx, `SELECT id, certificate, private_key, created_at, retired_at FROM saml_certificates
 		WHERE retired_at IS NULL ORDER BY created_at DESC LIMIT 1`).Scan(&c.ID, &c.Certificate, &c.PrivateKey,
-		&c.CreatedAt)
+		&c.CreatedAt, &c.RetiredAt)
 	if err != nil {
 		return nil, notFound(err)
 	}
 	return &c, nil
 }
 
+// SAMLCertificates returns the active SAML signing certificate followed by
+// recently retired certificates still within the keepRetiredFor grace window.
+func (s *Store) SAMLCertificates(ctx context.Context, keepRetiredFor time.Duration) ([]SAMLCertificate, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id, certificate, private_key, created_at, retired_at
+		FROM saml_certificates
+		WHERE retired_at IS NULL OR retired_at > now() - make_interval(secs => $1)
+		ORDER BY retired_at IS NOT NULL, created_at DESC`, keepRetiredFor.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[SAMLCertificate])
+}
+
 func (s *Store) AddSAMLCertificate(ctx context.Context, c *SAMLCertificate) error {
 	_, err := s.DB.Exec(ctx, `INSERT INTO saml_certificates (id, certificate, private_key) VALUES ($1, $2, $3)`,
 		c.ID, c.Certificate, c.PrivateKey)
 	return err
+}
+
+// RotateSAMLCertificate retires active certificates and inserts c as the new
+// active signing certificate inside one transaction.
+func (s *Store) RotateSAMLCertificate(ctx context.Context, c *SAMLCertificate) error {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE saml_certificates SET retired_at = now() WHERE retired_at IS NULL`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO saml_certificates (id, certificate, private_key) VALUES ($1, $2, $3)`,
+		c.ID, c.Certificate, c.PrivateKey); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // ── SAML sign-ins ────────────────────────────────────────────────────────
@@ -116,10 +148,19 @@ func (s *Store) SAMLRequest(ctx context.Context, authRequestID string) (string, 
 	return req, notFound(err)
 }
 
-// GroupNamesForUser: the names of the groups someone is in.
+// GroupNamesForUser: the names of the groups someone is in (including
+// ancestor groups via nesting).
 func (s *Store) GroupNamesForUser(ctx context.Context, userID string) ([]string, error) {
-	rows, err := s.DB.Query(ctx, `SELECT g.name FROM groups g JOIN group_members m ON m.group_id = g.id
-		WHERE m.user_id = $1 AND g.organisation_id = (SELECT organisation_id FROM users WHERE id = $1) ORDER BY lower(g.name)`, userID)
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.group_id FROM group_members m
+		JOIN groups g ON g.id = m.group_id JOIN users u ON u.id = m.user_id
+		WHERE m.user_id = $1 AND g.organisation_id = u.organisation_id
+		UNION
+		SELECT gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id
+		JOIN users u ON u.id = $1 WHERE pg.organisation_id = u.organisation_id
+	) SELECT g.name FROM groups g JOIN mg ON mg.group_id = g.id ORDER BY lower(g.name)`, userID)
 	if err != nil {
 		return nil, err
 	}

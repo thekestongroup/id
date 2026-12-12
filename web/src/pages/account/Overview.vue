@@ -3,10 +3,10 @@ import { Avatar, Badge, Button, Card, PageHeader, Spinner, SummaryList, formatDa
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Pencil } from '@lucide/vue'
+import { Download, Pencil } from '@lucide/vue'
 import EditProfileSlideover from '../../components/EditProfileSlideover.vue'
 import GuestOrganisationsCard from '../../components/GuestOrganisationsCard.vue'
-import { api, type SessionInfo } from '../../lib/api'
+import { api, ApiError, type SessionInfo } from '../../lib/api'
 import { me, signOut } from '../../lib/session'
 
 const router = useRouter()
@@ -53,9 +53,30 @@ const details = computed(() => [
 // Where this account is signed in to Keston ID.
 const sessions = ref<SessionInfo[]>()
 const ending = ref<string>()
+const exportStatus = ref<{ lastExportAt?: string; nextAvailableAt?: string; cooldownHours: number }>()
+const exporting = ref(false)
 onMounted(async () => {
-  sessions.value = await api.sessions()
+  const [s, es] = await Promise.all([api.sessions(), api.exportStatus().catch(() => undefined)])
+  sessions.value = s
+  exportStatus.value = es
 })
+
+async function downloadMyData() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    await api.downloadData()
+    exportStatus.value = await api.exportStatus().catch(() => exportStatus.value)
+    notify({ type: 'success', title: 'Download started', description: 'Your Keston account data has been saved as JSON.' })
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'cooldown') {
+      exportStatus.value = await api.exportStatus().catch(() => exportStatus.value)
+    }
+    notify({ type: 'error', title: "Couldn't download your data", description: e instanceof Error ? e.message : String(e) })
+  } finally {
+    exporting.value = false
+  }
+}
 
 /** A readable name for a browser, from its user agent. */
 function device(ua: string) {
@@ -137,6 +158,32 @@ async function end(s: SessionInfo) {
             </Button>
           </li>
         </ul>
+      </Card>
+    </PageSection>
+
+    <PageSection padding="sm" width="narrow" as="div">
+      <Card title="Your data" description="Download a copy of the information stored on your Keston account.">
+        <template #actions>
+          <Button
+            size="sm"
+            :status="exporting ? 'loading' : 'idle'"
+            :disabled="!!exportStatus?.nextAvailableAt"
+            loading-text="Preparing"
+            @click="downloadMyData"
+          >
+            <template #leading><Download /></template>
+            Download your data
+          </Button>
+        </template>
+        <p v-if="exportStatus?.nextAvailableAt" class="text-sm text-ink/65">
+          Last downloaded {{ formatDateTime(exportStatus.lastExportAt!) }}. You can download another copy after {{ formatDateTime(exportStatus.nextAvailableAt) }}.
+        </p>
+        <p v-else-if="exportStatus?.lastExportAt" class="text-sm text-ink/65">
+          Last downloaded {{ formatDateTime(exportStatus.lastExportAt) }}. Available once every {{ exportStatus.cooldownHours }} hours.
+        </p>
+        <p v-else class="text-sm text-ink/65">
+          Includes your profile details, groups, connected apps, passkeys, and recent sign-ins. Available once every 24 hours.
+        </p>
       </Card>
     </PageSection>
   </div>

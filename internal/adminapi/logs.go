@@ -1,7 +1,8 @@
 package adminapi
 
 import (
-	"github.com/thekestongroup/id/internal/clientip"
+	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thekestongroup/id/internal/clientip"
 	"github.com/thekestongroup/id/internal/policy"
 	"github.com/thekestongroup/id/internal/store"
 )
@@ -174,6 +176,147 @@ func page[T any](entries []T, next int64) map[string]any {
 	return map[string]any{"entries": entries, "next": n}
 }
 
+func signInFilter(w http.ResponseWriter, r *http.Request) (store.LogFilter, bool) {
+	f, ok := logFilter(w, r)
+	if !ok {
+		return f, false
+	}
+	switch r.URL.Query().Get("result") {
+	case "success":
+		f.Success = new(bool)
+		*f.Success = true
+	case "failure":
+		f.Success = new(bool)
+	}
+	f.Reasons = listParam(r.URL.Query(), "reason")
+	if len(f.Reasons) > maxFilterValues {
+		writeFieldError(w, "reason", "Choose up to 100 reasons.")
+		return f, false
+	}
+	return f, true
+}
+
+const maxLogExportRows = 10000
+
+// csvSafe neutralizes spreadsheet formula injection on exported CSV cells.
+func csvSafe(s string) string {
+	if s == "" {
+		return ""
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
+	}
+	return s
+}
+
+func exportFormat(w http.ResponseWriter, r *http.Request) (string, bool) {
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "csv"
+	}
+	if format != "csv" && format != "json" {
+		writeFieldError(w, "format", "Choose csv or json.")
+		return "", false
+	}
+	return format, true
+}
+
+func collectLogPages[T any](f store.LogFilter, fetch func(store.LogFilter) ([]T, int64, error)) ([]T, error) {
+	f.Limit = 100
+	var all []T
+	for len(all) < maxLogExportRows {
+		rows, next, err := fetch(f)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, rows...)
+		if next == 0 || len(all) >= maxLogExportRows {
+			break
+		}
+		f.Before = next
+	}
+	if len(all) > maxLogExportRows {
+		all = all[:maxLogExportRows]
+	}
+	return all, nil
+}
+
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func writeAuditCSV(w http.ResponseWriter, entries []store.AuditRecord) error {
+	cw := csv.NewWriter(w)
+	if err := cw.Write([]string{"id", "created_at", "action", "actor_name", "actor_email", "support_staff_name",
+		"target_type", "target_name", "summary", "ip"}); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := cw.Write([]string{
+			strconv.FormatInt(e.ID, 10),
+			e.CreatedAt.UTC().Format(time.RFC3339),
+			csvSafe(e.Action),
+			csvSafe(e.ActorName),
+			csvSafe(e.ActorEmail),
+			csvSafe(derefString(e.SupportStaffName)),
+			csvSafe(e.TargetType),
+			csvSafe(e.TargetName),
+			csvSafe(e.Summary),
+			csvSafe(e.IP),
+		}); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
+func writeSignInsCSV(w http.ResponseWriter, entries []store.SignInRecord) error {
+	cw := csv.NewWriter(w)
+	if err := cw.Write([]string{"id", "created_at", "user_name", "email", "method", "client_name", "success",
+		"reason", "support_staff_name", "ip", "user_agent"}); err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := cw.Write([]string{
+			strconv.FormatInt(e.ID, 10),
+			e.CreatedAt.UTC().Format(time.RFC3339),
+			csvSafe(e.UserName),
+			csvSafe(e.Email),
+			csvSafe(e.Method),
+			csvSafe(derefString(e.ClientName)),
+			strconv.FormatBool(e.Success),
+			csvSafe(e.Reason),
+			csvSafe(derefString(e.SupportStaffName)),
+			csvSafe(e.IP),
+			csvSafe(e.UserAgent),
+		}); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
+func writeExport[T any](w http.ResponseWriter, baseName, format string, entries []T, writeCSV func(http.ResponseWriter, []T) error) {
+	if format == "json" {
+		if entries == nil {
+			entries = []T{}
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+baseName+`.json"`)
+		_ = json.NewEncoder(w).Encode(entries)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+baseName+`.csv"`)
+	_ = writeCSV(w, entries)
+}
+
 // GET …/audit-log?user=a&user=b&action=a,b&from=&to=&before=&limit=: what admins
 // did here, newest first.
 func (a *API) auditLog(w http.ResponseWriter, r *http.Request) {
@@ -190,23 +333,32 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, page(entries, next))
 }
 
-// GET …/sign-ins?user=a&user=b&result=success|failure&reason=a&reason=b&from=&to=&before=&limit=:
-// sign-in attempts here, newest first.
-func (a *API) signIns(w http.ResponseWriter, r *http.Request) {
+// GET …/audit-log/export?format=csv|json&...
+func (a *API) exportAuditLog(w http.ResponseWriter, r *http.Request) {
+	format, ok := exportFormat(w, r)
+	if !ok {
+		return
+	}
 	f, ok := logFilter(w, r)
 	if !ok {
 		return
 	}
-	switch r.URL.Query().Get("result") {
-	case "success":
-		f.Success = new(bool)
-		*f.Success = true
-	case "failure":
-		f.Success = new(bool)
+	f.Actions = listParam(r.URL.Query(), "action")
+	entries, err := collectLogPages(f, func(q store.LogFilter) ([]store.AuditRecord, int64, error) {
+		return a.store.AuditLog(r.Context(), q)
+	})
+	if err != nil {
+		serverError(w, r, err)
+		return
 	}
-	f.Reasons = listParam(r.URL.Query(), "reason")
-	if len(f.Reasons) > maxFilterValues {
-		writeFieldError(w, "reason", "Choose up to 100 reasons.")
+	writeExport(w, "audit-log", format, entries, writeAuditCSV)
+}
+
+// GET …/sign-ins?user=a&user=b&result=success|failure&reason=a&reason=b&from=&to=&before=&limit=:
+// sign-in attempts here, newest first.
+func (a *API) signIns(w http.ResponseWriter, r *http.Request) {
+	f, ok := signInFilter(w, r)
+	if !ok {
 		return
 	}
 	entries, next, err := a.store.SignIns(r.Context(), f)
@@ -215,6 +367,26 @@ func (a *API) signIns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, page(entries, next))
+}
+
+// GET …/sign-ins/export?format=csv|json&...
+func (a *API) exportSignIns(w http.ResponseWriter, r *http.Request) {
+	format, ok := exportFormat(w, r)
+	if !ok {
+		return
+	}
+	f, ok := signInFilter(w, r)
+	if !ok {
+		return
+	}
+	entries, err := collectLogPages(f, func(q store.LogFilter) ([]store.SignInRecord, int64, error) {
+		return a.store.SignIns(r.Context(), q)
+	})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeExport(w, "sign-ins", format, entries, writeSignInsCSV)
 }
 
 func statusLabel(s string) string {

@@ -27,3 +27,12 @@ func TestClientAuthMethod(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestFamilyID(t *testing.T) {
+	if got := requestFamilyID(&refreshRequest{RefreshToken: &store.RefreshToken{FamilyID: "fam-123"}}); got != "fam-123" {
+		t.Fatalf("got %q, want %q", got, "fam-123")
+	}
+	if got := requestFamilyID(authRequest{}); got != "" {
+		t.Fatalf("got %q, want empty", got)
+	}
+}

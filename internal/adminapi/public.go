@@ -26,10 +26,33 @@ func (a *API) PublicRoutes() http.Handler {
 	creates := newLimiter(5, time.Hour)
 	status := newLimiter(60, time.Minute)
 	r.With(status.middleware).Get("/status", a.publicStatus)
+	r.With(checks.middleware).Get("/branding", a.publicBranding)
 	r.With(checks.middleware).Get("/domains/{domain}", a.domainAvailable)
 	r.With(checks.middleware).Post("/password-check", a.publicPasswordCheck)
 	r.With(creates.middleware).Post("/organisations", a.signUp)
 	return r
+}
+
+// GET /v1/public/branding?domain=&clientId=
+func (a *API) publicBranding(w http.ResponseWriter, r *http.Request) {
+	b, err := a.store.ResolvePublicBranding(r.Context(), r.URL.Query().Get("clientId"), r.URL.Query().Get("domain"))
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if b == nil {
+		writeJSON(w, http.StatusOK, map[string]any{})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name":            b.Name,
+		"logoUrl":         b.LogoURL,
+		"accentColor":     b.AccentColor,
+		"backgroundColor": b.BackgroundColor,
+		"signInTitle":     b.SignInTitle,
+		"signInSubtitle":  b.SignInSubtitle,
+		"supportUrl":      b.SupportURL,
+	})
 }
 
 // The baseline rules only: a new organisation has no rules of its own yet.
@@ -143,8 +166,28 @@ func (l *limiter) allow(key string) bool {
 		return false
 	}
 	l.seen[key] = append(recent, now)
-	if len(l.seen) > 10000 { // forget everyone if it grows too big
-		l.seen = map[string][]time.Time{key: l.seen[key]}
+	if len(l.seen) > 10000 {
+		for k, times := range l.seen {
+			kept := times[:0]
+			for _, t := range times {
+				if now.Sub(t) < l.window {
+					kept = append(kept, t)
+				}
+			}
+			if len(kept) == 0 {
+				delete(l.seen, k)
+			} else {
+				l.seen[k] = kept
+			}
+		}
+		for k := range l.seen {
+			if len(l.seen) <= 10000 {
+				break
+			}
+			if k != key {
+				delete(l.seen, k)
+			}
+		}
 	}
 	return true
 }

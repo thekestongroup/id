@@ -8,16 +8,24 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
+	kmail "github.com/thekestongroup/id/internal/mail"
 	"github.com/thekestongroup/id/internal/store"
 )
 
 // signedInFully runs once someone has finished signing in (password and, if
 // on, MFA). A global admin signing in cancels their organisation's pending
-// deletion: that's how a deletion nobody wanted gets undone.
-func (a *API) signedInFully(ctx context.Context, u *store.User) {
+// deletion: that's how a deletion nobody wanted gets undone. It also sends a
+// security alert when a sign-in completes from an unfamiliar device.
+func (a *API) signedInFully(ctx context.Context, u *store.User, sess *store.Session) {
+	if sess != nil && !u.IsSupport() && !slices.Contains(sess.AMR, "support") {
+		if hasPrior, seen, err := a.store.SeenDevice(ctx, u.ID, sess.ID, sess.UserAgent); err == nil && hasPrior && !seen {
+			a.sendAlert(ctx, kmail.NewDeviceSignInAlert(u.Email, friendlyDevice(sess.UserAgent), sess.IP, a.cfg.Issuer))
+		}
+	}
 	if u.Role != "global_admin" || u.IsSupport() {
 		return
 	}

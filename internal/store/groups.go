@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,6 +13,8 @@ import (
 
 // ── Groups ───────────────────────────────────────────────────────────────
 
+var ErrGroupCycle = errors.New("group nesting cycle")
+
 type Group struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -19,11 +22,14 @@ type Group struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	// What its users can do in Keston Admin (see permissions.go).
 	Permissions []string `json:"permissions"`
+	// Optional group-scoped admin targets (empty: applies across the whole organisation).
+	ScopeGroupIDs []string `json:"scopeGroupIds"`
 }
 
 const groupColumns = `g.id, g.name, (SELECT count(*) FROM group_members m JOIN users u ON u.id = m.user_id
 		WHERE m.group_id = g.id AND u.status <> 'deleted'), g.created_at,
-	ARRAY(SELECT p.permission FROM group_permissions p WHERE p.group_id = g.id ORDER BY p.permission)`
+	ARRAY(SELECT p.permission FROM group_permissions p WHERE p.group_id = g.id ORDER BY p.permission),
+	ARRAY(SELECT s.target_group_id::text FROM group_admin_scopes s WHERE s.group_id = g.id ORDER BY s.target_group_id)`
 
 func (s *Store) Groups(ctx context.Context, orgID string) ([]Group, error) {
 	rows, err := s.DB.Query(ctx, `SELECT `+groupColumns+` FROM groups g WHERE g.organisation_id = $1
@@ -146,6 +152,15 @@ func (s *Store) DeleteGroup(ctx context.Context, orgID, groupID string) error {
 		WHERE organisation_id = $1 AND $2::uuid = ANY(group_ids)`, orgID, groupID); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM conditional_access_policies WHERE organisation_id = $1 AND group_ids = ARRAY[$2::uuid]
+		AND cardinality(user_ids) = 0 AND cardinality(client_ids) = 0
+		AND cardinality(ip_ranges) = 0 AND cardinality(exclude_ip_ranges) = 0`, orgID, groupID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE conditional_access_policies SET group_ids = array_remove(group_ids, $2::uuid)
+		WHERE organisation_id = $1 AND $2::uuid = ANY(group_ids)`, orgID, groupID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM groups WHERE organisation_id = $1 AND id = $2`, orgID, groupID); err != nil {
 		return err
 	}
@@ -178,22 +193,143 @@ func (s *Store) RemoveGroupMember(ctx context.Context, groupID, userID string) e
 	return err
 }
 
-// GroupIDsForUser: the groups someone is in, in their home organisation (a
-// guest's groups in other organisations never count for their own).
+// HasGroupCycle checks whether making childID a child of parentID would
+// introduce a cycle in the group hierarchy graph.
+func HasGroupCycle(children map[string][]string, parentID, childID string) bool {
+	if parentID == childID {
+		return true
+	}
+	seen := map[string]bool{childID: true}
+	queue := []string{childID}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, next := range children[cur] {
+			if next == parentID {
+				return true
+			}
+			if !seen[next] {
+				seen[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+	return false
+}
+
+func (s *Store) AddChildGroup(ctx context.Context, orgID, parentID, childID string) error {
+	if parentID == childID {
+		return ErrGroupCycle
+	}
+	var count int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM groups WHERE organisation_id = $1 AND id = ANY($2::uuid[])`,
+		orgID, []string{parentID, childID}).Scan(&count); err != nil {
+		return err
+	}
+	if count != 2 {
+		return ErrNotFound
+	}
+	var cycle bool
+	err := s.DB.QueryRow(ctx, `WITH RECURSIVE descendants AS (
+		SELECT child_group_id AS id FROM group_nested WHERE parent_group_id = $2
+		UNION
+		SELECT gn.child_group_id FROM group_nested gn JOIN descendants d ON gn.parent_group_id = d.id
+	) SELECT EXISTS (SELECT 1 FROM descendants WHERE id = $1)`, parentID, childID).Scan(&cycle)
+	if err != nil {
+		return err
+	}
+	if cycle {
+		return ErrGroupCycle
+	}
+	_, err = s.DB.Exec(ctx, `INSERT INTO group_nested (parent_group_id, child_group_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+		parentID, childID)
+	return err
+}
+
+func (s *Store) RemoveChildGroup(ctx context.Context, orgID, parentID, childID string) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM group_nested gn USING groups g
+		WHERE gn.parent_group_id = g.id AND g.organisation_id = $1 AND gn.parent_group_id = $2 AND gn.child_group_id = $3`,
+		orgID, parentID, childID)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) ChildGroups(ctx context.Context, orgID, parentID string) ([]Group, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+groupColumns+` FROM groups g
+		JOIN group_nested gn ON gn.child_group_id = g.id
+		WHERE g.organisation_id = $1 AND gn.parent_group_id = $2 ORDER BY lower(g.name)`, orgID, parentID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Group])
+}
+
+func (s *Store) ParentGroups(ctx context.Context, orgID, childID string) ([]Group, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+groupColumns+` FROM groups g
+		JOIN group_nested gn ON gn.parent_group_id = g.id
+		WHERE g.organisation_id = $1 AND gn.child_group_id = $2 ORDER BY lower(g.name)`, orgID, childID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Group])
+}
+
+func (s *Store) InheritedGroupMembers(ctx context.Context, groupID string) ([]User, error) {
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE sub AS (
+		SELECT child_group_id AS id FROM group_nested WHERE parent_group_id = $1
+		UNION
+		SELECT gn.child_group_id FROM group_nested gn JOIN sub s ON gn.parent_group_id = s.id
+	) SELECT `+userColumns+` FROM users u
+		WHERE u.status <> 'deleted'
+		  AND EXISTS (SELECT 1 FROM group_members m JOIN sub s ON s.id = m.group_id WHERE m.user_id = u.id)
+		  AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = $1 AND m.user_id = u.id)
+		ORDER BY u.name`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (User, error) {
+		u, err := scanUser(r)
+		if err != nil {
+			return User{}, err
+		}
+		return *u, nil
+	})
+}
+
+// GroupIDsForUser: the groups someone is in (including ancestor groups via
+// nesting), in their home organisation. A guest's groups in other
+// organisations never count for their own.
 func (s *Store) GroupIDsForUser(ctx context.Context, userID string) ([]string, error) {
-	rows, err := s.DB.Query(ctx, `SELECT m.group_id::text FROM group_members m
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.group_id FROM group_members m
 		JOIN groups g ON g.id = m.group_id JOIN users u ON u.id = m.user_id
-		WHERE m.user_id = $1 AND g.organisation_id = u.organisation_id`, userID)
+		WHERE m.user_id = $1 AND g.organisation_id = u.organisation_id
+		UNION
+		SELECT gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id
+		JOIN users u ON u.id = $1
+		WHERE pg.organisation_id = u.organisation_id
+	) SELECT group_id::text FROM mg`, userID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// GroupIDsInOrganisation: the groups everyone is in, by user ID.
+// GroupIDsInOrganisation: the groups everyone is in (including ancestor groups
+// via nesting), by user ID.
 func (s *Store) GroupIDsInOrganisation(ctx context.Context, orgID string) (map[string][]string, error) {
-	rows, err := s.DB.Query(ctx, `SELECT m.user_id::text, m.group_id::text FROM group_members m
-		JOIN groups g ON g.id = m.group_id WHERE g.organisation_id = $1`, orgID)
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.user_id, m.group_id FROM group_members m
+		JOIN groups g ON g.id = m.group_id WHERE g.organisation_id = $1
+		UNION
+		SELECT mg.user_id, gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id WHERE pg.organisation_id = $1
+	) SELECT user_id::text, group_id::text FROM mg`, orgID)
 	if err != nil {
 		return nil, err
 	}

@@ -70,6 +70,16 @@ export interface PasswordRule {
 /** Things someone must do before they're fully signed in: choose a new password, set up MFA. */
 export type RequiredAction = 'terms' | 'password' | 'mfa'
 
+export interface BrandingView {
+  name?: string
+  logoUrl?: string
+  accentColor?: string
+  backgroundColor?: string
+  signInTitle?: string
+  signInSubtitle?: string
+  supportUrl?: string
+}
+
 /** What the sign-in flow shows next. */
 export interface Flow {
   step: 'sign-in' | 'choose' | 'mfa' | 'actions' | 'consent' | 'redirect' | 'account'
@@ -77,6 +87,7 @@ export interface Flow {
   actions?: RequiredAction[]
   redirect?: string
   client?: ClientView
+  branding?: BrandingView
   scopes?: { required: ScopeInfo[]; optional: ScopeInfo[] }
   user?: UserView
   /** At the MFA step: the ways this account can do it. */
@@ -352,6 +363,12 @@ export const api = {
   clearNotifications: () => request<void>('DELETE', '/v1/notifications', {}),
   flow: (authRequestID?: string) =>
     request<Flow>('GET', `/api/flow${authRequestID ? `?authRequestID=${encodeURIComponent(authRequestID)}` : ''}`),
+  branding: (domain: string, clientId?: string) => {
+    const q = new URLSearchParams()
+    if (domain) q.set('domain', domain)
+    if (clientId) q.set('clientId', clientId)
+    return request<BrandingView>('GET', `/v1/public/branding?${q.toString()}`)
+  },
   signIn: (email: string, password: string, authRequestID?: string) =>
     request<Flow>('POST', '/api/sign-in', { email, password, authRequestID }),
   /** Before signing in: whether personal accounts can be created, the bot check's key, and their password rules. */
@@ -429,6 +446,8 @@ export const api = {
   mfaSetup: () =>
     request<{ secret: string; otpauthUrl: string; qrCode: string }>('POST', '/v1/me/mfa/setup', {}),
   mfaEnable: (code: string) => request<{ backupCodes: string[] }>('POST', '/v1/me/mfa/enable', { code }),
+  regenerateBackupCodes: (password?: string) =>
+    request<{ backupCodes: string[] }>('POST', '/v1/me/mfa/backup-codes', password ? { password } : {}),
   mfaDisable: (password: string) => request<void>('POST', '/v1/me/mfa/disable', { password }),
 
   // Passkeys and security keys (see passkeys.ts for the browser side).
@@ -445,5 +464,31 @@ export const api = {
     request<Passkey>('POST', '/v1/me/passkeys', { ceremony, name, credential }),
   renamePasskey: (id: string, name: string) =>
     request<Passkey>('PATCH', `/v1/me/passkeys/${encodeURIComponent(id)}`, { name }),
-  removePasskey: (id: string) => request<void>('DELETE', `/v1/me/passkeys/${encodeURIComponent(id)}`, {}),
+  removePasskey: (id: string, password?: string) =>
+    request<void>('DELETE', `/v1/me/passkeys/${encodeURIComponent(id)}`, password ? { password } : {}),
+
+  exportStatus: () =>
+    request<{ lastExportAt?: string; nextAvailableAt?: string; cooldownHours: number }>('GET', '/v1/me/export/status'),
+  downloadData: async (): Promise<void> => {
+    const res = await fetch('/v1/me/export', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Keston-ID': '1' },
+    }).catch(() => {
+      throw new ApiError(0, 'network', "Couldn't reach Keston ID. Check your connection and try again.")
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new ApiError(res.status, data.error ?? 'error', data.message ?? 'Something went wrong. Try again.', data.field, data)
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'keston-account-data.json'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  },
 }

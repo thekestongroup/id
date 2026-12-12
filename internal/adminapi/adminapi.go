@@ -45,9 +45,14 @@ type API struct {
 	issuer string
 	// SAML sign-in, for SAML apps' IdP details (own_apps.go).
 	saml *samlidp.IdP
+	// Revokes an OIDC provider session cookie when an admin signs a user out everywhere.
+	endSession func(context.Context, string) error
 	// Looks up DNS TXT records to verify domains (domains.go); tests replace it.
 	resolver TXTResolver
 }
+
+// SetEndSession gives the API Keston ID's OIDC session-ending hook.
+func (a *API) SetEndSession(fn func(context.Context, string) error) { a.endSession = fn }
 
 // New: the organisation and admin parts of Keston ID's API (/v1). The
 // caller comes from principal.Middleware (an access token or Keston ID's
@@ -76,6 +81,7 @@ func (a *API) Routes() http.Handler {
 	// Service health (health.go) and the message centre (messages.go).
 	a.healthRoutes(r)
 	a.messageRoutes(r)
+	r.With(needTKG).Post("/saml/rotate-certificate", a.rotateSAMLCert)
 
 	// Guests and account moves, for the person themselves (same for Keston
 	// Admin and Keston ID's account pages; see guests.go).
@@ -141,6 +147,7 @@ func (a *API) Routes() http.Handler {
 		r.With(a.need(store.PermEditUsers)).Delete("/users/{userID}/picture", a.removeUserPicture)
 		r.With(a.need(store.PermResetPassword)).Post("/users/{userID}/reset-password", a.resetPassword)
 		r.With(a.need(store.PermUserStatus)).Post("/users/{userID}/status", a.setStatus)
+		r.With(a.need(store.PermUserStatus)).Post("/users/{userID}/sign-out", a.signOutUser)
 		r.With(a.need(store.PermResetMFA)).Post("/users/{userID}/mfa/disable", a.disableMFA)
 		r.With(a.need(store.PermResetMFA)).Delete("/users/{userID}/passkeys", a.removePasskeys)
 		r.With(a.need(store.PermDeleteUsers)).Delete("/users/{userID}", a.deleteUser)
@@ -186,8 +193,15 @@ func (a *API) Routes() http.Handler {
 		// that has permissions (checked in the handlers).
 		r.With(a.need(store.PermViewUsers)).Put("/groups/{groupID}/members/{userID}", a.addMember)
 		r.With(a.need(store.PermViewUsers)).Delete("/groups/{groupID}/members/{userID}", a.removeMember)
+		r.With(a.need(store.PermViewUsers)).Put("/groups/{groupID}/children/{childGroupID}", a.addChildGroup)
+		r.With(a.need(store.PermViewUsers)).Delete("/groups/{groupID}/children/{childGroupID}", a.removeChildGroup)
+		r.With(a.need(store.PermAssign)).Put("/groups/{groupID}/scope", a.putGroupScope)
 		r.With(a.need(store.PermSettings)).Get("/settings", a.getSettings)
 		r.With(a.need(store.PermSettings)).Put("/settings", a.putSettings)
+		r.With(a.need(store.PermSettings)).Get("/branding", a.listBrandingProfiles)
+		r.With(a.need(store.PermSettings)).Post("/branding", a.saveBrandingProfile)
+		r.With(a.need(store.PermSettings)).Put("/branding/{profileID}", a.saveBrandingProfile)
+		r.With(a.need(store.PermSettings)).Delete("/branding/{profileID}", a.deleteBrandingProfile)
 		r.With(a.need(store.PermPolicy)).Get("/password-policy", a.getPolicy)
 		r.With(a.need(store.PermPolicy)).Put("/password-policy", a.putPolicy)
 		// Security defaults, Secure Score and alerts (security.go).
@@ -196,7 +210,9 @@ func (a *API) Routes() http.Handler {
 		r.With(a.need(store.PermPolicy)).Post("/security/defaults/sign-in-review", a.markSignInsReviewed)
 		r.With(a.need(store.PermReports)).Get("/security/alerts", a.listSecurityAlerts)
 		r.With(a.need(store.PermReports)).Get("/audit-log", a.auditLog)
+		r.With(a.need(store.PermReports)).Get("/audit-log/export", a.exportAuditLog)
 		r.With(a.need(store.PermReports)).Get("/sign-ins", a.signIns)
+		r.With(a.need(store.PermReports)).Get("/sign-ins/export", a.exportSignIns)
 		// Sign-in requirements and access passes (signin.go).
 		r.With(a.need(store.PermPolicy)).Get("/mfa-policy", a.getMFAPolicy)
 		r.With(a.need(store.PermPolicy)).Put("/mfa-policy", a.putMFAPolicy)
@@ -206,6 +222,12 @@ func (a *API) Routes() http.Handler {
 		r.With(a.need(store.PermPolicy)).Put("/mfa-rules/order", a.orderMFARules)
 		r.With(a.need(store.PermPolicy)).Put("/mfa-rules/{ruleID}", a.saveMFARule)
 		r.With(a.need(store.PermPolicy)).Delete("/mfa-rules/{ruleID}", a.deleteMFARule)
+		r.With(a.need(store.PermPolicy)).Get("/conditional-access", a.listConditionalAccessPolicies)
+		r.With(a.need(store.PermPolicy)).Get("/conditional-access/options", a.conditionalAccessOptions)
+		r.With(a.need(store.PermPolicy)).Post("/conditional-access", a.saveConditionalAccessPolicy)
+		r.With(a.need(store.PermPolicy)).Put("/conditional-access/order", a.orderConditionalAccessPolicies)
+		r.With(a.need(store.PermPolicy)).Put("/conditional-access/{policyID}", a.saveConditionalAccessPolicy)
+		r.With(a.need(store.PermPolicy)).Delete("/conditional-access/{policyID}", a.deleteConditionalAccessPolicy)
 		r.With(a.need(store.PermViewUsers)).Get("/users/{userID}/sign-in", a.getSignIn)
 		r.With(a.need(store.PermResetPassword)).Post("/users/{userID}/require-password-change", a.requirePasswordChange)
 		r.With(a.need(store.PermAccessPass)).Post("/users/{userID}/access-passes", a.createAccessPass)
@@ -344,7 +366,17 @@ func (a *API) canChange(r *http.Request, u *store.User) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return callerPerms(r).Covers(theirs.List()), nil
+	if !callerPerms(r).Covers(theirs.List()) {
+		return false, nil
+	}
+	unscoped, scopeIDs, err := a.store.AdminScopeGroups(r.Context(), caller(r), organisation(r).ID)
+	if err != nil {
+		return false, err
+	}
+	if !unscoped {
+		return a.store.UserInAnyGroup(r.Context(), u.ID, scopeIDs)
+	}
+	return true, nil
 }
 
 func outranked(w http.ResponseWriter, u *store.User) {
@@ -655,8 +687,13 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	unscoped, scopeIDs, err := a.store.AdminScopeGroups(r.Context(), caller(r), organisation(r).ID)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	var groups map[string][]string
-	if len(f.groups) > 0 {
+	if len(f.groups) > 0 || !unscoped {
 		if groups, err = a.store.GroupIDsInOrganisation(r.Context(), organisation(r).ID); err != nil {
 			serverError(w, r, err)
 			return
@@ -677,9 +714,12 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) {
 		byID[users[i].ID] = &users[i]
 	}
 	mine, admin := callerPerms(r), caller(r).Role == "global_admin"
-	out := make([]userRow, len(users))
+	out := make([]userRow, 0, len(users))
 	for i := range users {
 		u := &users[i]
+		if !unscoped && !slices.ContainsFunc(groups[u.ID], func(gid string) bool { return slices.Contains(scopeIDs, gid) }) {
+			continue
+		}
 		can := !u.IsSupport() && (admin || (u.Role != "global_admin" && mine.Covers(perms[u.ID].List())))
 		l := licences[u.ID]
 		if l == nil {
@@ -689,8 +729,12 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) {
 		if rs == nil {
 			rs = []string{}
 		}
-		out[i] = userRow{withPasskeys(a.userView(u), passkeys[u.ID]), can, l, rs, groups[u.ID], u.CreatedAt,
-			profileView(profiles[u.ID], attrVals[u.ID], byID), attrVals[u.ID]}
+		var ug []string
+		if len(f.groups) > 0 {
+			ug = groups[u.ID]
+		}
+		out = append(out, userRow{withPasskeys(a.userView(u), passkeys[u.ID]), can, l, rs, ug, u.CreatedAt,
+			profileView(profiles[u.ID], attrVals[u.ID], byID), attrVals[u.ID]})
 	}
 	out = f.apply(out)
 	writeJSON(w, http.StatusOK, out)
@@ -1351,6 +1395,46 @@ func (a *API) disableMFA(w http.ResponseWriter, r *http.Request) {
 	a.audit(r, store.ActionUserMFADisabled, aboutUser(u), "")
 	updated, _ := a.store.UserByID(r.Context(), u.ID)
 	writeJSON(w, http.StatusOK, a.withPasskeyCount(r, a.userView(updated)))
+}
+
+// POST …/users/{id}/sign-out: signs a user out of every browser session and
+// revokes all of their OAuth refresh and access tokens.
+func (a *API) signOutUser(w http.ResponseWriter, r *http.Request) {
+	u := a.target(w, r)
+	if u == nil {
+		return
+	}
+	if a.endSession != nil {
+		if sessions, err := a.store.SessionsForUser(r.Context(), u.ID); err == nil {
+			for _, sess := range sessions {
+				_ = a.endSession(r.Context(), sess.ID)
+			}
+		}
+	}
+	if err := a.store.DeleteAllSessionsAndTokens(r.Context(), u.ID); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	slog.Info("user signed out everywhere by an admin", "user", u.ID, "organisation", organisation(r).ID, "by", caller(r).ID)
+	a.audit(r, store.ActionUserSignedOut, aboutUser(u), "")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// POST /saml/rotate-certificate: generates a new active SAML IdP signing
+// certificate while retaining the previous one in metadata during rollover.
+func (a *API) rotateSAMLCert(w http.ResponseWriter, r *http.Request) {
+	if a.saml == nil {
+		writeError(w, http.StatusServiceUnavailable, "saml_unavailable", "SAML identity provider is not enabled.")
+		return
+	}
+	cert, err := a.saml.RotateCertificate(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	slog.Info("saml signing certificate rotated", "by", caller(r).ID, "cert", cert.ID)
+	a.auditPlatform(r, store.ActionSAMLCertRotated, "saml", "idp", "SAML identity provider", "New signing certificate activated")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // platformAdminProblem says why a TKG Admin change isn't allowed (empty: it

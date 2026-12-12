@@ -2,6 +2,7 @@
 import { Badge, Button, Card, PageHeader, formatDate, PageSection } from '@thekestongroup/ui'
 import { computed, ref } from 'vue'
 import ChangePasswordSlideover from '../../components/ChangePasswordSlideover.vue'
+import MfaBackupCodesSlideover from '../../components/MfaBackupCodesSlideover.vue'
 import MfaOffSlideover from '../../components/MfaOffSlideover.vue'
 import MfaSetupSlideover from '../../components/MfaSetupSlideover.vue'
 import PasskeysCard from '../../components/PasskeysCard.vue'
@@ -11,6 +12,7 @@ import { me } from '../../lib/session'
 const security = computed(() => me.value!.security)
 const changingPassword = ref(false)
 const settingUp = ref(false)
+const regeneratingCodes = ref(false)
 const turningOff = ref(false)
 
 const backupLeft = computed(() => {
@@ -48,6 +50,9 @@ const backupLeft = computed(() => {
         <!-- MFA is on with an authenticator app or any passkey (see the card
              below); the buttons here are for the authenticator app. -->
         <template #actions>
+          <Button v-if="security.authenticatorApp" size="sm" variant="basic" @click="regeneratingCodes = true">
+            New backup codes
+          </Button>
           <Button v-if="security.authenticatorApp" size="sm" @click="turningOff = true">
             {{ security.passkeys ? 'Turn off app' : 'Turn off' }}
           </Button>
@@ -78,6 +83,7 @@ const backupLeft = computed(() => {
 
     <ChangePasswordSlideover v-model:open="changingPassword" />
     <MfaSetupSlideover v-model:open="settingUp" />
+    <MfaBackupCodesSlideover v-model:open="regeneratingCodes" />
     <MfaOffSlideover v-model:open="turningOff" :passkeys="security.passkeys" />
   </div>
 </template>

@@ -21,8 +21,8 @@ import (
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func (a *API) messageRoutes(r chi.Router) {
-	r.With(needAdmin).Get("/messages", a.listMessages)
-	r.With(needAdmin).Post("/messages/{id}/{action:read|unread|archive|unarchive}", a.setMessageState)
+	r.With(a.needAdmin).Get("/messages", a.listMessages)
+	r.With(a.needAdmin).Post("/messages/{id}/{action:read|unread|archive|unarchive}", a.setMessageState)
 	r.With(needTKG).Get("/messages/all", a.listAllMessages)
 	r.With(needTKG).Post("/messages", a.postMessage)
 	r.With(needTKG).Put("/messages/{id}", a.putMessage)
@@ -38,10 +38,58 @@ type messagesJSON struct {
 	CanPost        bool                `json:"canPost"`
 }
 
-// GET /messages: what reaches the caller's organisation.
+func (a *API) messageOrgID(w http.ResponseWriter, r *http.Request) (string, bool) {
+	u := caller(r)
+	reqOrg := strings.TrimSpace(r.URL.Query().Get("organisationId"))
+	if reqOrg != "" {
+		if reqOrg == u.OrganisationID && isAdmin(r) {
+			return reqOrg, true
+		}
+		if u.PlatformAdmin {
+			if _, err := a.store.OrganisationByID(r.Context(), reqOrg); err != nil {
+				if errors.Is(err, store.ErrNotFound) {
+					writeError(w, http.StatusNotFound, "not_found", "Organisation not found.")
+				} else {
+					serverError(w, r, err)
+				}
+				return "", false
+			}
+			return reqOrg, true
+		}
+		perms, err := a.store.PermissionsIn(r.Context(), u, reqOrg)
+		if err != nil {
+			serverError(w, r, err)
+			return "", false
+		}
+		if len(perms) == 0 {
+			writeError(w, http.StatusForbidden, "forbidden", "Only admins can see this.")
+			return "", false
+		}
+		return reqOrg, true
+	}
+	if isAdmin(r) {
+		return u.OrganisationID, true
+	}
+	orgID, err := a.store.FirstGuestAdminOrg(r.Context(), u)
+	if err != nil {
+		serverError(w, r, err)
+		return "", false
+	}
+	if orgID == "" {
+		writeError(w, http.StatusForbidden, "forbidden", "Only admins can see this.")
+		return "", false
+	}
+	return orgID, true
+}
+
+// GET /messages: what reaches the caller's (or requested guest admin) organisation.
 func (a *API) listMessages(w http.ResponseWriter, r *http.Request) {
 	u := caller(r)
-	list, err := a.store.MessagesFor(r.Context(), u.OrganisationID, u.ID)
+	orgID, ok := a.messageOrgID(w, r)
+	if !ok {
+		return
+	}
+	list, err := a.store.MessagesFor(r.Context(), orgID, u.ID)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -75,16 +123,20 @@ func (a *API) listAllMessages(w http.ResponseWriter, r *http.Request) {
 // POST /messages/{id}/read|unread|archive|unarchive
 func (a *API) setMessageState(w http.ResponseWriter, r *http.Request) {
 	u := caller(r)
+	orgID, ok := a.messageOrgID(w, r)
+	if !ok {
+		return
+	}
 	id := chi.URLParam(r, "id")
-	ok, err := false, error(nil)
+	reaches, err := false, error(nil)
 	if uuidPattern.MatchString(id) {
-		ok, err = a.store.MessageReaches(r.Context(), id, u.OrganisationID)
+		reaches, err = a.store.MessageReaches(r.Context(), id, orgID)
 	}
 	if err != nil {
 		serverError(w, r, err)
 		return
 	}
-	if !ok {
+	if !reaches {
 		writeError(w, http.StatusNotFound, "not_found", "That message doesn't exist.")
 		return
 	}

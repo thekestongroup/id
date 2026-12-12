@@ -291,7 +291,13 @@ type RefreshToken struct {
 	ExpiresAt time.Time
 	// The Keston ID browser session it came from (nil: none, e.g. older tokens).
 	SessionID *string
+	FamilyID  string
+	UsedAt    *time.Time
 }
+
+// ErrRefreshTokenReused is returned by TakeRefreshToken when an already-rotated
+// refresh token is presented again before its expiry.
+var ErrRefreshTokenReused = errors.New("refresh token reused")
 
 func (s *Store) CreateAccessToken(ctx context.Context, q Querier, clientID string, userID *string, audience,
 	scopes []string, refreshTokenID, sessionID *string, ttl time.Duration) (string, time.Time, error) {
@@ -323,18 +329,20 @@ func (s *Store) CreateRefreshToken(ctx context.Context, q Querier, r *RefreshTok
 	token := secret.Token()
 	var id string
 	err := q.QueryRow(ctx, `INSERT INTO refresh_tokens (token_hash, client_id, user_id, audience, scopes, amr,
-			auth_time, session_id, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + $9::interval) RETURNING id`,
-		secret.Hash(token), r.ClientID, r.UserID, r.Audience, r.Scopes, r.AMR, r.AuthTime, r.SessionID, ttl).Scan(&id)
+			auth_time, session_id, expires_at, family_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + $9::interval, COALESCE(NULLIF($10, '')::uuid, gen_random_uuid()))
+		RETURNING id`,
+		secret.Hash(token), r.ClientID, r.UserID, r.Audience, r.Scopes, r.AMR, r.AuthTime, r.SessionID, ttl,
+		r.FamilyID).Scan(&id)
 	return token, id, err
 }
 
-const refreshColumns = `id, client_id, user_id, audience, scopes, amr, auth_time, expires_at, session_id`
+const refreshColumns = `id, client_id, user_id, audience, scopes, amr, auth_time, expires_at, session_id, family_id::text, used_at`
 
 func scanRefresh(row pgx.Row) (*RefreshToken, error) {
 	var r RefreshToken
 	if err := row.Scan(&r.ID, &r.ClientID, &r.UserID, &r.Audience, &r.Scopes, &r.AMR, &r.AuthTime,
-		&r.ExpiresAt, &r.SessionID); err != nil {
+		&r.ExpiresAt, &r.SessionID, &r.FamilyID, &r.UsedAt); err != nil {
 		return nil, notFound(err)
 	}
 	return &r, nil
@@ -345,11 +353,50 @@ func (s *Store) RefreshTokenByToken(ctx context.Context, token string) (*Refresh
 		WHERE token_hash = $1 AND expires_at > now()`, secret.Hash(token)))
 }
 
-// TakeRefreshToken deletes a refresh token (and its access tokens) as it's
-// used, inside tx: rotation means each refresh token works exactly once.
+// TakeRefreshToken marks a refresh token used inside tx and revokes its
+// access tokens: rotation means each refresh token works exactly once. If the
+// token was already used, it returns that record with ErrRefreshTokenReused.
 func (s *Store) TakeRefreshToken(ctx context.Context, tx pgx.Tx, token string) (*RefreshToken, error) {
-	return scanRefresh(tx.QueryRow(ctx, `DELETE FROM refresh_tokens WHERE token_hash = $1 AND expires_at > now()
-		RETURNING `+refreshColumns, secret.Hash(token)))
+	hash := secret.Hash(token)
+	r, err := scanRefresh(tx.QueryRow(ctx, `UPDATE refresh_tokens SET used_at = now()
+		WHERE token_hash = $1 AND expires_at > now() AND used_at IS NULL
+		RETURNING `+refreshColumns, hash))
+	if err == nil {
+		if _, execErr := tx.Exec(ctx, `DELETE FROM access_tokens WHERE refresh_token_id = $1`, r.ID); execErr != nil {
+			return nil, execErr
+		}
+		return r, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	existing, lookupErr := scanRefresh(tx.QueryRow(ctx, `SELECT `+refreshColumns+` FROM refresh_tokens
+		WHERE token_hash = $1 AND expires_at > now()`, hash))
+	if lookupErr == nil && existing.UsedAt != nil {
+		return existing, ErrRefreshTokenReused
+	}
+	return nil, ErrNotFound
+}
+
+// RevokeRefreshTokenFamily revokes every refresh token and access token
+// belonging to a rotation family after reuse is detected.
+func (s *Store) RevokeRefreshTokenFamily(ctx context.Context, familyID string) error {
+	if familyID == "" {
+		return nil
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM access_tokens
+		WHERE refresh_token_id IN (SELECT id FROM refresh_tokens WHERE family_id = $1::uuid)`, familyID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM refresh_tokens WHERE family_id = $1::uuid`, familyID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) DeleteRefreshTokenByID(ctx context.Context, id string) error {

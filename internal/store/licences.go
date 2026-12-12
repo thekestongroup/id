@@ -150,11 +150,20 @@ type LicenceSource struct {
 // LicenceSources: every licence someone holds or is given through groups,
 // and whether each has a seat.
 func (s *Store) LicenceSources(ctx context.Context, userID string) ([]LicenceSource, error) {
-	rows, err := s.DB.Query(ctx, `SELECT e.client_id, c.name, e.direct, e.licensed,
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.group_id FROM group_members m
+		JOIN groups g ON g.id = m.group_id JOIN users u ON u.id = m.user_id
+		WHERE m.user_id = $1 AND g.organisation_id = u.organisation_id
+		UNION
+		SELECT gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id
+		JOIN users u ON u.id = $1 WHERE pg.organisation_id = u.organisation_id
+	) SELECT e.client_id, c.name, e.direct, e.licensed,
 		coalesce((SELECT json_agg(json_build_object('id', g.id, 'name', g.name) ORDER BY lower(g.name))
-			FROM group_members m JOIN group_licences gl ON gl.group_id = m.group_id
-			JOIN groups g ON g.id = m.group_id
-			WHERE m.user_id = $1 AND gl.client_id = e.client_id AND g.organisation_id = e.organisation_id), '[]'::json)
+			FROM mg JOIN group_licences gl ON gl.group_id = mg.group_id
+			JOIN groups g ON g.id = mg.group_id
+			WHERE gl.client_id = e.client_id AND g.organisation_id = e.organisation_id), '[]'::json)
 		FROM effective_licences e JOIN clients c ON c.id = e.client_id
 		WHERE e.organisation_id = (SELECT organisation_id FROM users WHERE id = $1) AND e.user_id = $1
 		ORDER BY c.name`, userID)

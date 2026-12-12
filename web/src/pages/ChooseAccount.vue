@@ -5,7 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import KestonIdPage from '../components/KestonIdPage.vue'
 import SplitCard from '../components/SplitCard.vue'
-import { api, appTakes, whyNot, type ClientView, type SignedInAccount } from '../lib/api'
+import { api, appTakes, whyNot, type BrandingView, type ClientView, type SignedInAccount } from '../lib/api'
 import { follow, signOut } from '../lib/session'
 
 /**
@@ -22,6 +22,7 @@ const authRequestID = computed(() => (route.query.authRequestID as string | unde
 
 const accounts = ref<SignedInAccount[]>()
 const client = ref<ClientView>()
+const branding = ref<BrandingView>()
 const choosing = ref<string>()
 const error = ref<string>()
 
@@ -33,6 +34,7 @@ onMounted(async () => {
   }
   accounts.value = list
   client.value = flow?.client
+  branding.value = flow?.branding
 })
 
 // One row per account. An account that can use more than one organisation
@@ -81,9 +83,9 @@ function useAnother() {
 </script>
 
 <template>
-  <KestonIdPage :app="client" wide>
+  <KestonIdPage :app="client" :branding="branding" wide>
     <div v-if="!accounts" class="flex justify-center py-12"><Spinner label="Loading" /></div>
-    <SplitCard v-else :client="client" title="Choose an account" intro="Signed in to this browser">
+    <SplitCard v-else :client="client" :branding="branding" title="Choose an account" intro="Signed in to this browser">
       <ActionList label="Signed-in accounts" :items="accountItems" @select="(item) => choose(byKey(item.key!)!)">
         <template #leading="{ item }">
           <Avatar :user="{ name: byKey(item.key!)!.name, avatar: byKey(item.key!)?.avatar }" size="md" decorative />
