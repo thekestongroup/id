@@ -306,6 +306,32 @@ func (s *Store) IsGuestIn(ctx context.Context, userID, orgID string) bool {
 	return err == nil
 }
 
+// FirstGuestAdminOrg returns the first organisation where the user is an
+// accepted guest with at least one admin permission ("" if none).
+func (s *Store) FirstGuestAdminOrg(ctx context.Context, u *User) (string, error) {
+	list, err := s.GuestMembershipsOf(ctx, u.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, g := range list {
+		perms, err := s.PermissionsIn(ctx, u, g.OrganisationID)
+		if err != nil {
+			return "", err
+		}
+		if len(perms) > 0 {
+			return g.OrganisationID, nil
+		}
+	}
+	return "", nil
+}
+
+// HasGuestAdminAccess reports whether the user has at least one admin
+// permission via a guest membership.
+func (s *Store) HasGuestAdminAccess(ctx context.Context, u *User) (bool, error) {
+	orgID, err := s.FirstGuestAdminOrg(ctx, u)
+	return orgID != "", err
+}
+
 // MyOrganisation is an organisation someone can open in Keston Admin.
 type MyOrganisation struct {
 	ID     string `json:"id"`

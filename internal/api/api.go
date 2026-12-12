@@ -41,11 +41,30 @@ func New(s *store.Store, cfg *config.Config, endSession func(context.Context, st
 	return &API{store: s, cfg: cfg, endSession: endSession, webauthn: wa}
 }
 
+// publicBranding resolves branding for an email domain and/or client ID during
+// sign-in without leaking whether any user account exists.
+func (a *API) publicBranding(w http.ResponseWriter, r *http.Request) {
+	domain := r.URL.Query().Get("domain")
+	clientID := r.URL.Query().Get("clientId")
+	b, err := a.store.ResolvePublicBranding(r.Context(), clientID, domain)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	view := brandingViewFrom(b)
+	if view == nil {
+		writeJSON(w, http.StatusOK, map[string]any{})
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 func (a *API) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(noStore, csrf)
 
 	r.Get("/flow", a.flow)
+	r.Get("/branding", a.publicBranding)
 	r.Post("/sign-in", a.signIn)
 	r.Post("/mfa", a.mfa)
 	r.Post("/sign-in/access-pass", a.signInWithPass)
@@ -85,10 +104,13 @@ func (a *API) MeRoutes() http.Handler {
 	r.Post("/password", a.changePassword)
 	r.Post("/mfa/setup", a.mfaSetup)
 	r.Post("/mfa/enable", a.mfaEnable)
+	r.Post("/mfa/backup-codes", a.mfaRegenerateBackupCodes)
 	r.Post("/mfa/disable", a.mfaDisable)
 	a.passkeyAccountRoutes(r)
 	a.nicknameRoutes(r)
 	r.Get("/handle-available", a.myHandleAvailable)
+	r.Get("/export/status", a.dataExportStatus)
+	r.Post("/export", a.exportData)
 	return r
 }
 

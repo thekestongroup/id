@@ -16,6 +16,16 @@ import (
 	"github.com/thekestongroup/id/internal/store"
 )
 
+type brandingView struct {
+	Name            string `json:"name,omitempty"`
+	LogoURL         string `json:"logoUrl,omitempty"`
+	AccentColor     string `json:"accentColor,omitempty"`
+	BackgroundColor string `json:"backgroundColor,omitempty"`
+	SignInTitle     string `json:"signInTitle,omitempty"`
+	SignInSubtitle  string `json:"signInSubtitle,omitempty"`
+	SupportURL      string `json:"supportUrl,omitempty"`
+}
+
 // flowResponse tells the web UI which page comes next.
 //
 //	step: "sign-in" | "choose" | "mfa" | "actions" | "consent" | "redirect" | "account"
@@ -23,6 +33,7 @@ type flowResponse struct {
 	Step     string      `json:"step"`
 	Redirect string      `json:"redirect,omitempty"`
 	Client   *clientView `json:"client,omitempty"`
+	Branding *brandingView `json:"branding,omitempty"`
 	Scopes   *struct {
 		Required []ScopeInfo `json:"required"`
 		Optional []ScopeInfo `json:"optional"`
@@ -46,10 +57,106 @@ type flowResponse struct {
 	Legal *legalView `json:"legal,omitempty"`
 }
 
+func brandingViewFrom(b *store.BrandingProfile) *brandingView {
+	if b == nil {
+		return nil
+	}
+	return &brandingView{
+		Name:            b.Name,
+		LogoURL:         b.LogoURL,
+		AccentColor:     b.AccentColor,
+		BackgroundColor: b.BackgroundColor,
+		SignInTitle:     b.SignInTitle,
+		SignInSubtitle:  b.SignInSubtitle,
+		SupportURL:      b.SupportURL,
+	}
+}
+
+func domainFromEmail(email string) string {
+	_, domain, ok := strings.Cut(strings.TrimSpace(email), "@")
+	if !ok {
+		return ""
+	}
+	return strings.ToLower(domain)
+}
+
+func (a *API) resolveFlowBranding(ctx context.Context, r *http.Request, cur *current, clientID,
+	clientOrgID, loginHint string) *brandingView {
+	var orgID, domain string
+	if cur != nil && cur.user != nil {
+		orgID = cur.user.OrganisationID
+		domain = domainFromEmail(cur.user.Email)
+	} else {
+		domain = domainFromEmail(loginHint)
+		if domain == "" {
+			domain = strings.ToLower(strings.TrimSpace(r.URL.Query().Get("domain")))
+		}
+		if domain != "" {
+			if org, err := a.store.OrganisationByDomain(ctx, domain); err == nil {
+				orgID = org.ID
+			}
+		}
+		if orgID == "" {
+			orgID = clientOrgID
+		}
+	}
+	if orgID == "" {
+		return nil
+	}
+	b, err := a.store.ResolveBranding(ctx, orgID, clientID, domain)
+	if err != nil {
+		return nil
+	}
+	return brandingViewFrom(b)
+}
+
+func (a *API) checkConditionalAccess(r *http.Request, cur *current, clientID string) (needsReauth bool, status int, msg string) {
+	if cur == nil || cur.user.IsSupport() {
+		return false, 0, ""
+	}
+	ca, err := a.store.EvaluateConditionalAccessForUser(r.Context(), cur.user,
+		store.SignInContext{IP: clientip.From(r), ClientID: clientID})
+	if err != nil {
+		return false, http.StatusInternalServerError, "Something went wrong. Try again."
+	}
+	if ca == nil || ca.Action == store.CAAllow {
+		return false, 0, ""
+	}
+	if ca.MaxSessionMinutes != nil && *ca.MaxSessionMinutes > 0 &&
+		time.Since(cur.session.AuthTime) > time.Duration(*ca.MaxSessionMinutes)*time.Minute {
+		return true, 0, ""
+	}
+	if ca.Action == store.CABlock {
+		a.logSignIn(r, store.SignIn{User: cur.user, Method: store.SignInApp, ClientID: clientID,
+			Reason: store.ReasonConditionalAccess})
+		return false, http.StatusForbidden, cur.user.Organisation + "'s conditional access policy (" + ca.Name +
+			") blocked this sign-in."
+	}
+	if ca.Action == store.CARequirePasskey && !slices.Contains(cur.session.AMR, "hwk") {
+		a.logSignIn(r, store.SignIn{User: cur.user, Method: store.SignInApp, ClientID: clientID,
+			Reason: store.ReasonConditionalAccess})
+		return false, http.StatusForbidden, cur.user.Organisation + " requires signing in with a passkey (" + ca.Name + ")."
+	}
+	return false, 0, ""
+}
+
 // next works out where someone goes from here: the heart of the sign-in flow.
 // Without an auth request (signing in to Keston ID itself), it ends at the
 // account page; with one, at the app.
 func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowResponse, int, string) {
+	res, status, msg := a.nextStep(r, cur, authRequestID)
+	if status == 0 && res != nil && res.Step != "redirect" {
+		var clientID, clientOrgID string
+		if res.Client != nil {
+			clientID = res.Client.ID
+			clientOrgID = res.Client.OrganisationID
+		}
+		res.Branding = a.resolveFlowBranding(r.Context(), r, cur, clientID, clientOrgID, res.LoginHint)
+	}
+	return res, status, msg
+}
+
+func (a *API) nextStep(r *http.Request, cur *current, authRequestID string) (*flowResponse, int, string) {
 	ctx := r.Context()
 	res := &flowResponse{}
 	var actions []string
@@ -84,7 +191,13 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 			res.PasswordRules = a.rulesFor(ctx, cur, actions)
 			res.Legal = a.legalFor(ctx, cur, actions)
 		default:
-			res.Step = "account"
+			if needsReauth, status, msg := a.checkConditionalAccess(r, cur, ""); status != 0 {
+				return nil, status, msg
+			} else if needsReauth {
+				res.Step = "sign-in"
+			} else {
+				res.Step = "account"
+			}
 		}
 		return res, 0, ""
 	}
@@ -150,24 +263,19 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 		res.Legal = a.legalFor(ctx, cur, actions)
 		return res, 0, ""
 	}
-	// Another organisation's own app: only its users can sign in to it.
-	if client.OrganisationID != nil && *client.OrganisationID != cur.user.OrganisationID {
-		return nil, http.StatusForbidden, client.Name + " is only for another organisation's accounts. " +
-			"Sign in with your account there, or ask the app's admins."
+	if status, msg := a.checkAppAccess(r, cur, client); status != 0 {
+		return nil, status, msg
 	}
-	// A Keston product they have no licence for (Keston Admin → Users).
-	if ok, err := a.store.Licensed(ctx, cur.user, client.ID); err == nil && !ok {
-		a.logSignIn(r, store.SignIn{User: cur.user, Method: store.SignInApp, ClientID: client.ID,
-			Reason: store.ReasonNoLicence})
-		return nil, http.StatusForbidden, "You don't have a licence for " + client.Name +
-			". Ask one of " + cur.user.Organisation + "'s admins if you need it."
-	}
-	// Turned off for them by their organisation (Keston Admin → Apps).
-	if eff, err := a.store.EffectiveAppsFrom(ctx, cur.user, clientip.From(r)); err == nil && eff[client.ID] == store.AppDisabled {
-		a.logSignIn(r, store.SignIn{User: cur.user, Method: store.SignInApp, ClientID: client.ID,
-			Reason: store.ReasonAppDisabled})
-		return nil, http.StatusForbidden, cur.user.Organisation + " has turned off " + client.Name +
-			" for your account. Ask one of its admins if you need it."
+	if needsReauth, status, msg := a.checkConditionalAccess(r, cur, client.ID); status != 0 {
+		return nil, status, msg
+	} else if needsReauth {
+		if promptNone {
+			res.Step, res.Redirect = "redirect", a.denyURL(ar.ID, "login_required")
+			return res, 0, ""
+		}
+		res.Step = "sign-in"
+		res.LoginHint, _ = parseLoginHint(ar.LoginHint)
+		return res, 0, ""
 	}
 
 	required := withoutOpenID(intersect(ar.Scopes, client.RequiredScopes))
@@ -224,6 +332,38 @@ func (a *API) next(r *http.Request, cur *current, authRequestID string) (*flowRe
 		Optional []ScopeInfo `json:"optional"`
 	}{describe(required), describe(optional)}
 	return res, 0, ""
+}
+
+// checkAppAccess verifies that cur is allowed to sign in to client (same
+// organisation for own apps, licensed for Keston products, and not disabled by
+// org rules). Fails closed on store errors.
+func (a *API) checkAppAccess(r *http.Request, cur *current, client *store.Client) (int, string) {
+	ctx := r.Context()
+	if client.OrganisationID != nil && *client.OrganisationID != cur.user.OrganisationID {
+		return http.StatusForbidden, client.Name + " is only for another organisation's accounts. " +
+			"Sign in with your account there, or ask the app's admins."
+	}
+	ok, err := a.store.Licensed(ctx, cur.user, client.ID)
+	if err != nil {
+		return http.StatusInternalServerError, "Something went wrong. Try again."
+	}
+	if !ok {
+		a.logSignIn(r, store.SignIn{User: cur.user, Method: store.SignInApp, ClientID: client.ID,
+			Reason: store.ReasonNoLicence})
+		return http.StatusForbidden, "You don't have a licence for " + client.Name +
+			". Ask one of " + cur.user.Organisation + "'s admins if you need it."
+	}
+	eff, err := a.store.EffectiveAppsFrom(ctx, cur.user, clientip.From(r))
+	if err != nil {
+		return http.StatusInternalServerError, "Something went wrong. Try again."
+	}
+	if eff[client.ID] == store.AppDisabled {
+		a.logSignIn(r, store.SignIn{User: cur.user, Method: store.SignInApp, ClientID: client.ID,
+			Reason: store.ReasonAppDisabled})
+		return http.StatusForbidden, cur.user.Organisation + " has turned off " + client.Name +
+			" for your account. Ask one of its admins if you need it."
+	}
+	return 0, ""
 }
 
 func withoutOpenID(s []string) []string {
@@ -457,13 +597,12 @@ func (a *API) signIn(w http.ResponseWriter, r *http.Request) {
 		writeFieldError(w, "password", "Incorrect email or password")
 		return
 	}
-	_ = a.store.RecordLogin(ctx, user.ID, true)
 	a.logSignIn(r, store.SignIn{User: user, Method: store.SignInPassword, AuthRequestID: body.AuthRequestID,
 		Success: true})
-
 	// Without MFA: straight to required actions, if any (next() settles
 	// the stage, and runs signedInFully once there are none). With MFA (an
-	// authenticator app or a passkey), that comes first.
+	// authenticator app or a passkey), that comes first and resets the
+	// failed-login counter only once MFA succeeds.
 	stage := store.StageActions
 	hasMFA, err := a.store.HasMFA(ctx, user)
 	if err != nil {
@@ -472,6 +611,8 @@ func (a *API) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if hasMFA {
 		stage = store.StagePassword
+	} else {
+		_ = a.store.RecordLogin(ctx, user.ID, true)
 	}
 	token, sess, err := a.store.CreateSession(ctx, user.ID, stage, []string{"pwd"}, r.UserAgent(), clientip.From(r),
 		a.cfg.SessionTTL)
@@ -582,6 +723,26 @@ func (a *API) consent(w http.ResponseWriter, r *http.Request) {
 	client, err := a.store.ClientByID(ctx, ar.ClientID)
 	if err != nil {
 		serverError(w, r, err)
+		return
+	}
+	if client.RetiredAt != nil {
+		writeError(w, http.StatusGone, "flow_error", "This app is no longer registered with Keston ID.")
+		return
+	}
+	actions, err := a.settle(ctx, cur, store.SignInContext{IP: clientip.From(r), ClientID: client.ID})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if len(actions) > 0 {
+		a.respondNext(w, r, cur, ar.ID)
+		return
+	}
+	if status, msg := a.checkAppAccess(r, cur, client); status != 0 {
+		if status == http.StatusForbidden && a.writeAppRefused(w, r, cur, ar.ID, msg) {
+			return
+		}
+		writeError(w, status, "flow_error", msg)
 		return
 	}
 	// What the app asked for and must have, plus the optional ones still ticked.

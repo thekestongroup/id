@@ -474,7 +474,27 @@ func (l *limiter) allow(key string) bool {
 	}
 	l.seen[key] = append(recent, now)
 	if len(l.seen) > 10000 {
-		l.seen = map[string][]time.Time{key: l.seen[key]}
+		for k, times := range l.seen {
+			kept := times[:0]
+			for _, t := range times {
+				if now.Sub(t) < l.window {
+					kept = append(kept, t)
+				}
+			}
+			if len(kept) == 0 {
+				delete(l.seen, k)
+			} else {
+				l.seen[k] = kept
+			}
+		}
+		for k := range l.seen {
+			if len(l.seen) <= 10000 {
+				break
+			}
+			if k != key {
+				delete(l.seen, k)
+			}
+		}
 	}
 	return true
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	kmail "github.com/thekestongroup/id/internal/mail"
 	"github.com/thekestongroup/id/internal/secret"
 	"github.com/thekestongroup/id/internal/store"
 )
@@ -388,6 +389,28 @@ func (a *API) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// requireRecentOrPassword verifies that the caller either signed in within
+// recentSignIn (10 minutes) or supplied their current password.
+func (a *API) requireRecentOrPassword(w http.ResponseWriter, r *http.Request, cur *current, password, prompt string) bool {
+	if cur.session != nil && time.Since(cur.session.AuthTime) <= recentSignIn {
+		return true
+	}
+	if password == "" {
+		writeError(w, http.StatusForbidden, "reauthenticate", prompt)
+		return false
+	}
+	ok, err := secret.CheckPassword(cur.user.PasswordHash, password)
+	if err != nil {
+		serverError(w, r, err)
+		return false
+	}
+	if !ok {
+		writeFieldError(w, "password", "That isn't your password")
+		return false
+	}
+	return true
+}
+
 // POST /v1/me/passkeys/options {password?}: starts adding a passkey. Needs
 // a sign-in in the last 10 minutes, or the password again.
 func (a *API) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request) {
@@ -399,21 +422,8 @@ func (a *API) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cur := from(r)
-	// An access token without a session counts as not recent.
-	if cur.session == nil || time.Since(cur.session.AuthTime) > recentSignIn {
-		if body.Password == "" {
-			writeError(w, http.StatusForbidden, "reauthenticate", "Enter your password to add a passkey.")
-			return
-		}
-		ok, err := secret.CheckPassword(cur.user.PasswordHash, body.Password)
-		if err != nil {
-			serverError(w, r, err)
-			return
-		}
-		if !ok {
-			writeFieldError(w, "password", "That isn't your password")
-			return
-		}
+	if !a.requireRecentOrPassword(w, r, cur, body.Password, "Enter your password to add a passkey.") {
+		return
 	}
 	wu, err := a.loadWAUser(r.Context(), cur.user)
 	if err != nil {
@@ -488,6 +498,7 @@ func (a *API) addPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.InfoContext(ctx, "passkey added", "user", cur.user.ID, "passkey", key.ID)
+	a.sendAlert(ctx, kmail.PasskeyAddedAlert(cur.user.Email, key.Name, a.cfg.Issuer))
 	writeJSON(w, http.StatusCreated, viewPasskey(key))
 }
 
@@ -516,10 +527,22 @@ func (a *API) renamePasskey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, viewPasskey(key))
 }
 
-// DELETE /v1/me/passkeys/{id}
+// DELETE /v1/me/passkeys/{id} {password?}
 func (a *API) removePasskey(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := decodeOptional(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "Couldn't read the request.")
+		return
+	}
 	cur := from(r)
-	err := a.store.DeletePasskey(r.Context(), cur.user.ID, chi.URLParam(r, "passkeyID"))
+	if !a.requireRecentOrPassword(w, r, cur, body.Password, "Enter your password to remove this passkey.") {
+		return
+	}
+	ctx := r.Context()
+	id := chi.URLParam(r, "passkeyID")
+	name, err := a.store.DeletePasskeyNamed(ctx, cur.user.ID, id)
 	if isNotFound(err) {
 		writeError(w, http.StatusNotFound, "not_found", "That passkey has already been removed.")
 		return
@@ -528,6 +551,7 @@ func (a *API) removePasskey(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	slog.InfoContext(r.Context(), "passkey removed", "user", cur.user.ID, "passkey", chi.URLParam(r, "passkeyID"))
+	slog.InfoContext(ctx, "passkey removed", "user", cur.user.ID, "passkey", id)
+	a.sendAlert(ctx, kmail.PasskeyRemovedAlert(cur.user.Email, name, a.cfg.Issuer))
 	w.WriteHeader(http.StatusNoContent)
 }

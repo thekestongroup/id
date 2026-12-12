@@ -109,3 +109,26 @@ func TestTemplatesEscapeHTML(t *testing.T) {
 		t.Fatal("HTML not escaped")
 	}
 }
+
+func TestSecurityAlertEmails(t *testing.T) {
+	issuer := "https://id.keston.co"
+	cases := []Message{
+		MFAEnabledAlert("jo@example.com", issuer),
+		MFADisabledAlert("jo@example.com", issuer),
+		BackupCodesRegeneratedAlert("jo@example.com", issuer),
+		PasskeyAddedAlert("jo@example.com", "MacBook <Pro>", issuer),
+		PasskeyRemovedAlert("jo@example.com", "YubiKey", issuer),
+		NewDeviceSignInAlert("jo@example.com", "Chrome on Mac", "203.0.113.5", issuer),
+	}
+	for _, m := range cases {
+		if m.Subject == "" || m.Text == "" || m.HTML == "" {
+			t.Fatalf("empty message fields: %+v", m)
+		}
+		if !strings.Contains(m.HTML, "font-family:Lato") || !strings.Contains(m.HTML, "Keston ID · "+issuer) {
+			t.Errorf("alert %q does not use shared MFA/code template styling", m.Subject)
+		}
+		if strings.Contains(m.HTML, "<Pro>") {
+			t.Errorf("alert %q did not escape HTML in passkey name", m.Subject)
+		}
+	}
+}

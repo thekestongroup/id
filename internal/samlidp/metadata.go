@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"syscall"
 	"time"
@@ -109,6 +110,8 @@ func FetchSPMetadata(ctx context.Context, raw string) ([]byte, error) {
 // addresses (tests only).
 var AllowPrivateMetadata = false
 
+var cgnatRange = netip.MustParsePrefix("100.64.0.0/10")
+
 func publicOnly(_, address string, _ syscall.RawConn) error {
 	if AllowPrivateMetadata {
 		return nil
@@ -117,9 +120,13 @@ func publicOnly(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return err
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return errors.New("address not allowed")
+	}
+	addr = addr.Unmap()
+	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() ||
+		addr.IsUnspecified() || addr.IsMulticast() || addr.IsInterfaceLocalMulticast() || cgnatRange.Contains(addr) {
 		return errors.New("address not allowed")
 	}
 	return nil

@@ -1,21 +1,12 @@
 <script setup lang="ts">
 import { BadgeCheck } from '@lucide/vue'
 import { Avatar, Card, Link } from '@thekestongroup/ui'
-import type { ClientView } from '../lib/api'
+import type { BrandingView, ClientView } from '../lib/api'
 import BrandMark from './BrandMark.vue'
 
-/**
- * The wide, two-column card of Keston ID's main pages (Sign in, Choose an
- * account), for KestonIdPage's `wide` layout.
- *
- * Left: the app's logo (its initials if it has none; the Keston ID mark
- * without an app), the page's heading, "to continue to <app>" and the
- * verification line. Right (default slot): the form or list. One column on
- * narrow screens. Footer: "Sign in with Keston ID", and the app's privacy and
- * terms links. Full screen on phones, without the card.
- */
 defineProps<{
   client?: ClientView
+  branding?: BrandingView
   /** The page's heading, e.g. "Sign in". */
   title: string
   /** Under the heading when there's no app, e.g. "to your Keston account". */
@@ -44,10 +35,18 @@ defineProps<{
             />
             <Avatar v-else :user="{ name: client.name }" size="lg" decorative />
           </template>
+          <img
+            v-else-if="branding?.logoUrl"
+            :src="branding.logoUrl"
+            alt=""
+            referrerpolicy="no-referrer"
+            class="h-14 max-w-full object-contain"
+          />
           <BrandMark v-else brand="id" class="size-14" />
           <div class="flex flex-col gap-1.5">
-            <h1 tabindex="-1" class="text-2xl font-bold outline-none">{{ title }}</h1>
-            <p v-if="client" class="text-base">
+            <h1 tabindex="-1" class="text-2xl font-bold outline-none">{{ !client && branding?.signInTitle ? branding.signInTitle : title }}</h1>
+            <p v-if="!client && branding?.signInSubtitle" class="text-base">{{ branding.signInSubtitle }}</p>
+            <p v-else-if="client" class="text-base">
               to continue to <span class="font-bold">{{ client.name }}</span>
             </p>
             <p v-else-if="intro" class="text-base">{{ intro }}</p>
@@ -76,10 +75,14 @@ defineProps<{
         </span>
         <!-- Each link says whose page it is, even read on its own (e.g. in a
              screen reader's list of links). The dot is only decoration. -->
-        <span v-if="client && (client.privacyUrl || client.termsUrl)">
-          <template v-if="client.privacyUrl"><Link :href="client.privacyUrl" new-tab>{{ client.name }}'s privacy policy</Link></template>
-          <span v-if="client.privacyUrl && client.termsUrl" aria-hidden="true"> · </span>
-          <template v-if="client.termsUrl">
+        <span v-if="(client && (client.privacyUrl || client.termsUrl)) || branding?.supportUrl" class="flex flex-wrap items-center gap-x-1">
+          <template v-if="branding?.supportUrl">
+            <Link :href="branding.supportUrl" new-tab>Need help?</Link>
+            <span v-if="client && (client.privacyUrl || client.termsUrl)" aria-hidden="true"> · </span>
+          </template>
+          <template v-if="client?.privacyUrl"><Link :href="client.privacyUrl" new-tab>{{ client.name }}'s privacy policy</Link></template>
+          <span v-if="client?.privacyUrl && client?.termsUrl" aria-hidden="true"> · </span>
+          <template v-if="client?.termsUrl">
             <Link :href="client.termsUrl" new-tab><span :class="client.privacyUrl && 'sr-only'">{{ client.name }}'s </span>terms</Link>
           </template>
         </span>

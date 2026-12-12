@@ -63,16 +63,21 @@ async function save() {
   }
   status.value = 'loading'
   Object.assign(errors, { name: undefined, username: undefined, handle: undefined, picture: undefined })
+  let pictureSaved = false
   try {
     // The new picture (or its removal) first: it's what they changed most visibly.
     if (pictureChange === 'remove') await api.removePicture()
     else if (pictureChange) await api.setPicture(pictureChange.file)
-    discardPicture()
+    if (pictureChange) {
+      pictureSaved = true
+      discardPicture()
+    }
     if (Object.keys(changes).length) await api.updateProfile(changes)
     await loadMe(true)
     open.value = false
     notify({ type: 'success', title: 'Profile updated' })
   } catch (e) {
+    if (pictureSaved) await loadMe(true).catch(() => {})
     status.value = 'idle'
     if (e instanceof ApiError && (e.field === 'name' || e.field === 'username' || e.field === 'handle')) errors[e.field] = e.message
     else if (e instanceof ApiError && e.field && (workKeys as readonly string[]).includes(e.field)) workErrors[e.field] = e.message

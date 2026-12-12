@@ -327,10 +327,19 @@ func TestPasskeys(t *testing.T) {
 		t.Fatalf("security key synced: %v", added2)
 	}
 
-	// Remove both: MFA is off again, and the password signs in fully.
-	h.must(204, "DELETE", "/v1/me/passkeys/"+id, nil)
-	h.must(404, "DELETE", "/v1/me/passkeys/"+id, nil)
-	h.must(204, "DELETE", "/v1/me/passkeys/"+added2["id"].(string), nil)
+	// Remove both: removing a passkey also needs a sign-in within 10 minutes
+	// or the password; MFA is off again and the password signs in fully.
+	got, out = h.do("DELETE", "/v1/me/passkeys/"+id, nil)
+	if got != 403 || out["error"] != "reauthenticate" {
+		t.Fatalf("stale passkey remove: %d %v", got, out)
+	}
+	got, out = h.do("DELETE", "/v1/me/passkeys/"+id, map[string]string{"password": "wrong"})
+	if got != 422 || out["field"] != "password" {
+		t.Fatalf("wrong password passkey remove: %d %v", got, out)
+	}
+	h.must(204, "DELETE", "/v1/me/passkeys/"+id, map[string]string{"password": "correct horse battery"})
+	h.must(404, "DELETE", "/v1/me/passkeys/"+id, map[string]string{"password": "correct horse battery"})
+	h.must(204, "DELETE", "/v1/me/passkeys/"+added2["id"].(string), map[string]string{"password": "correct horse battery"})
 	if sec := h.must(200, "GET", "/v1/me", nil)["security"].(map[string]any); sec["mfa"] != false {
 		t.Fatalf("security after removing %v", sec)
 	}

@@ -253,6 +253,16 @@ func (s *Store) DisableTOTP(ctx context.Context, userID string) error {
 	return err
 }
 
+// SetBackupCodes replaces backup code hashes for an account with TOTP enabled.
+func (s *Store) SetBackupCodes(ctx context.Context, userID string, hashes []string) error {
+	tag, err := s.DB.Exec(ctx, `UPDATE users SET backup_codes = $2, updated_at = now()
+		WHERE id = $1 AND totp_enabled = TRUE`, userID, hashes)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
 // UseBackupCode removes a backup code if it's there, so each works once.
 func (s *Store) UseBackupCode(ctx context.Context, userID, codeHash string) (bool, error) {
 	tag, err := s.DB.Exec(ctx, `UPDATE users SET backup_codes = array_remove(backup_codes, $2)
@@ -314,6 +324,11 @@ func (s *Store) SessionByToken(ctx context.Context, token string) (*Session, err
 		WHERE id = $1 AND expires_at > now() RETURNING `+sessionColumns, secret.Hash(token)))
 }
 
+func (s *Store) SessionByID(ctx context.Context, id string) (*Session, error) {
+	return scanSession(s.DB.QueryRow(ctx, `SELECT `+sessionColumns+` FROM sessions
+		WHERE id = $1 AND expires_at > now()`, id))
+}
+
 // VerifySession records MFA (the second factor). Required actions come
 // next: the stage becomes 'verified' once there are none (api/required.go).
 func (s *Store) VerifySession(ctx context.Context, id string, method string) (*Session, error) {
@@ -353,6 +368,39 @@ func (s *Store) SessionsForUser(ctx context.Context, userID string) ([]Session, 
 func (s *Store) DeleteOtherSessions(ctx context.Context, userID, keepID string) error {
 	_, err := s.DB.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND id <> $2`, userID, keepID)
 	return err
+}
+
+// DeleteAllSessionsAndTokens revokes every browser session, access token, and
+// refresh token belonging to userID.
+func (s *Store) DeleteAllSessionsAndTokens(ctx context.Context, userID string) error {
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	for _, q := range []string{
+		`DELETE FROM sessions WHERE user_id = $1`,
+		`DELETE FROM access_tokens WHERE user_id = $1`,
+		`DELETE FROM refresh_tokens WHERE user_id = $1`,
+	} {
+		if _, err := tx.Exec(ctx, q, userID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// SeenDevice reports whether userID has prior sign-in activity and whether
+// userAgent was previously seen in another session or an earlier successful
+// sign-in log entry.
+func (s *Store) SeenDevice(ctx context.Context, userID, excludeSessionID, userAgent string) (hasPrior bool, seen bool, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT
+		EXISTS (SELECT 1 FROM sessions WHERE user_id = $1 AND id <> $2)
+		  OR EXISTS (SELECT 1 FROM sign_in_log WHERE user_id = $1 AND success AND created_at < now() - interval '10 seconds'),
+		EXISTS (SELECT 1 FROM sessions WHERE user_id = $1 AND id <> $2 AND user_agent = $3)
+		  OR EXISTS (SELECT 1 FROM sign_in_log WHERE user_id = $1 AND success AND user_agent = $3 AND created_at < now() - interval '10 seconds')`,
+		userID, excludeSessionID, userAgent).Scan(&hasPrior, &seen)
+	return hasPrior, seen, err
 }
 
 // Cleanup deletes expired rows. Safe to run on every replica.

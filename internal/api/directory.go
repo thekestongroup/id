@@ -45,7 +45,7 @@ func (a *API) directory(w http.ResponseWriter, r *http.Request) {
 		search = search[:100]
 	}
 	// One more than asked for, to say whether there are more.
-	list, err := a.store.Directory(r.Context(), org.ID, search, limit+1, offset)
+	list, err := a.store.Directory(r.Context(), org.ID, u.ID, search, limit+1, offset)
 	if err != nil {
 		serverError(w, r, err)
 		return

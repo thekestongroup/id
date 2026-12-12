@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Avatar, Footer } from '@thekestongroup/ui'
-import type { ClientView } from '../lib/api'
+import type { BrandingView, ClientView } from '../lib/api'
 import { footer } from '../lib/footer'
 import BrandMark from './BrandMark.vue'
 
@@ -11,11 +11,12 @@ import BrandMark from './BrandMark.vue'
  *
  * Signing in to an app (`app`): that app's logo at the top (its initials if
  * it has none) with its name beside it, outside the card, and its accent
- * colour on the buttons, so people can see where they're going. Keston ID's
- * own pages: the Keston ID mark and name. (Organisations' logos come later.)
+ * colour on the buttons, so people can see where they're going. Organisational
+ * branding (`branding`) overrides colours and default mark when configured.
  */
 const props = defineProps<{
   app?: ClientView
+  branding?: BrandingView
   /**
    * A wide, two-column card that carries its own branding (Choose an
    * account): no branding above it, and room for the card to spread out.
@@ -23,21 +24,25 @@ const props = defineProps<{
   wide?: boolean
 }>()
 
-// The app's accent replaces Keston's colour for fills on this page: primary
-// buttons, avatars, ticked boxes. Accent colours are only accepted when white
-// text on them is readable (4.5:1), so this is safe in light and dark mode.
-const accent = computed(() => (props.app?.accentColor ? { '--color-primary': props.app.accentColor } : undefined))
+// The organisation's or app's accent replaces Keston's colour for fills on this
+// page: primary buttons, avatars, ticked boxes.
+const themeStyle = computed(() => {
+  const s: Record<string, string> = {}
+  const primary = props.branding?.accentColor || props.app?.accentColor
+  if (primary) s['--color-primary'] = primary
+  if (props.branding?.backgroundColor) s.backgroundColor = props.branding.backgroundColor
+  return Object.keys(s).length ? s : undefined
+})
 </script>
 
 <template>
   <!-- Wide pages on phones: no card, the page is the card's colour edge to
        edge (SplitCard drops its border), like Google's sign-in. -->
-  <div :class="['flex min-h-screen flex-col bg-background text-ink', wide && 'max-sm:bg-surface']" :style="accent">
+  <div :class="['flex min-h-screen flex-col bg-background text-ink', wide && 'max-sm:bg-surface']" :style="themeStyle">
     <!-- Wide cards sit in the middle of the screen; narrow ones near the top. -->
     <div :class="['flex flex-1 flex-col items-center px-4 py-12', wide && 'justify-center max-sm:justify-start max-sm:p-0']">
       <main :class="['flex w-full flex-col gap-6', wide ? 'max-w-3xl' : 'max-w-100']">
-        <!-- The app's branding: its logo (decorative) and name. The card has the
-             name again as its heading, with the verification mark. -->
+        <!-- The app's or organisation's branding: logo (decorative) and name. -->
         <template v-if="wide" />
         <div v-else-if="app" class="flex items-center justify-center gap-3">
           <img
@@ -49,6 +54,15 @@ const accent = computed(() => (props.app?.accentColor ? { '--color-primary': pro
           />
           <Avatar v-else :user="{ name: app.name }" size="md" decorative />
           <span class="text-xl font-bold">{{ app.name }}</span>
+        </div>
+        <div v-else-if="branding?.logoUrl" class="flex items-center justify-center gap-3">
+          <img
+            :src="branding.logoUrl"
+            alt=""
+            referrerpolicy="no-referrer"
+            class="size-10 rounded object-contain"
+          />
+          <span class="text-xl font-bold">{{ branding.name || 'Keston ID' }}</span>
         </div>
         <div v-else class="flex items-center justify-center gap-3">
           <BrandMark brand="id" class="size-10" />

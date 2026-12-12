@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -139,16 +140,130 @@ func (s *Store) PermissionsOf(ctx context.Context, u *User) (Perms, error) {
 	return out, nil
 }
 
-// groupPermissions: what someone's groups in this organisation give them.
+// groupPermissions: what someone's groups (including ancestor groups via nesting)
+// in this organisation give them.
 func (s *Store) groupPermissions(ctx context.Context, userID, orgID string) ([]string, error) {
-	rows, err := s.DB.Query(ctx, `SELECT DISTINCT p.permission FROM group_permissions p
-		JOIN group_members m ON m.group_id = p.group_id
-		JOIN groups g ON g.id = p.group_id
-		WHERE m.user_id = $1 AND g.organisation_id = $2`, userID, orgID)
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.group_id FROM group_members m
+		JOIN groups g ON g.id = m.group_id
+		WHERE m.user_id = $1 AND g.organisation_id = $2
+		UNION
+		SELECT gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id WHERE pg.organisation_id = $2
+	) SELECT DISTINCT p.permission FROM group_permissions p JOIN mg ON mg.group_id = p.group_id`, userID, orgID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// SetGroupAdminScopes replaces a group's scoped target groups. All target
+// groups must belong to orgID.
+func (s *Store) SetGroupAdminScopes(ctx context.Context, orgID, groupID string, targetGroupIDs []string) error {
+	if len(targetGroupIDs) > 0 {
+		var count int
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM groups WHERE organisation_id = $1 AND id = ANY($2::uuid[])`,
+			orgID, targetGroupIDs).Scan(&count); err != nil {
+			return err
+		}
+		if count != len(targetGroupIDs) {
+			return ErrNotFound
+		}
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM group_admin_scopes WHERE group_id = $1`, groupID); err != nil {
+		return err
+	}
+	if len(targetGroupIDs) > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO group_admin_scopes (group_id, target_group_id)
+			SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`, groupID, targetGroupIDs); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// AdminScopeGroups reports whether u has unscoped admin access in orgID, or
+// the expanded set of group IDs (including nested descendants) u may manage
+// when every permission-granting group u belongs to is group-scoped.
+func (s *Store) AdminScopeGroups(ctx context.Context, u *User, orgID string) (unscoped bool, groupIDs []string, err error) {
+	if u.PlatformAdmin || (u.Role == "global_admin" && u.OrganisationID == orgID) {
+		return true, nil, nil
+	}
+	g, err := s.GuestIn(ctx, u.ID, orgID)
+	if err == nil {
+		if len(g.AdminRoles) > 0 {
+			return true, nil, nil
+		}
+	} else if !errors.Is(err, ErrNotFound) {
+		return false, nil, err
+	} else if u.OrganisationID == orgID {
+		roles, err := s.RolesOf(ctx, u.ID)
+		if err != nil {
+			return false, nil, err
+		}
+		if len(roles) > 0 {
+			return true, nil, nil
+		}
+	}
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.group_id FROM group_members m
+		JOIN groups g ON g.id = m.group_id
+		WHERE m.user_id = $1 AND g.organisation_id = $2
+		UNION
+		SELECT gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id WHERE pg.organisation_id = $2
+	), perm_groups AS (
+		SELECT mg.group_id FROM mg
+		WHERE EXISTS (SELECT 1 FROM group_permissions p WHERE p.group_id = mg.group_id)
+	)
+	SELECT COALESCE(array_agg(s.target_group_id::text) FILTER (WHERE s.target_group_id IS NOT NULL), '{}')
+	FROM perm_groups pg LEFT JOIN group_admin_scopes s ON s.group_id = pg.group_id
+	GROUP BY pg.group_id`, u.ID, orgID)
+	if err != nil {
+		return false, nil, err
+	}
+	permGroups, err := pgx.CollectRows(rows, pgx.RowTo[[]string])
+	if err != nil {
+		return false, nil, err
+	}
+	if len(permGroups) == 0 {
+		return false, nil, nil
+	}
+	var roots []string
+	for _, targets := range permGroups {
+		if len(targets) == 0 {
+			return true, nil, nil
+		}
+		roots = append(roots, targets...)
+	}
+	expRows, err := s.DB.Query(ctx, `WITH RECURSIVE sub AS (
+		SELECT unnest($1::uuid[]) AS id
+		UNION
+		SELECT gn.child_group_id FROM group_nested gn JOIN sub s ON gn.parent_group_id = s.id
+	) SELECT DISTINCT id::text FROM sub`, roots)
+	if err != nil {
+		return false, nil, err
+	}
+	expanded, err := pgx.CollectRows(expRows, pgx.RowTo[string])
+	return false, expanded, err
+}
+
+// UserInAnyGroup checks direct or inherited membership in any of groupIDs.
+func (s *Store) UserInAnyGroup(ctx context.Context, userID string, groupIDs []string) (bool, error) {
+	if len(groupIDs) == 0 {
+		return false, nil
+	}
+	var ok bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM group_members WHERE user_id = $1 AND group_id = ANY($2::uuid[]))`,
+		userID, groupIDs).Scan(&ok)
+	return ok, err
 }
 
 // SetGroupPermissions replaces a group's permissions.
@@ -181,9 +296,15 @@ func (s *Store) GroupsOf(ctx context.Context, userID string) ([]Group, error) {
 // PermissionsInOrganisation: every user's permissions there (global admins
 // get them all), for checking a whole list at once.
 func (s *Store) PermissionsInOrganisation(ctx context.Context, orgID string) (map[string]Perms, error) {
-	rows, err := s.DB.Query(ctx, `SELECT m.user_id::text, p.permission FROM group_permissions p
-		JOIN group_members m ON m.group_id = p.group_id
-		JOIN groups g ON g.id = p.group_id WHERE g.organisation_id = $1`, orgID)
+	rows, err := s.DB.Query(ctx, `WITH RECURSIVE mg AS (
+		SELECT m.user_id, m.group_id FROM group_members m
+		JOIN groups g ON g.id = m.group_id WHERE g.organisation_id = $1
+		UNION
+		SELECT mg.user_id, gn.parent_group_id FROM group_nested gn
+		JOIN mg ON mg.group_id = gn.child_group_id
+		JOIN groups pg ON pg.id = gn.parent_group_id WHERE pg.organisation_id = $1
+	) SELECT DISTINCT mg.user_id::text, p.permission FROM group_permissions p
+		JOIN mg ON mg.group_id = p.group_id`, orgID)
 	if err != nil {
 		return nil, err
 	}

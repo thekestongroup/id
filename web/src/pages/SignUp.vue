@@ -182,7 +182,7 @@ async function create() {
             One account for every Keston app<template v-if="forApp">, including {{ forApp }}</template>. We'll email you a code to confirm your address.
           </p>
         </div>
-        <Input v-model="form.email" label="Email" type="email" autocomplete="email" :error-text="errors.email">
+        <Input v-model="form.email" label="Email" type="email" autocomplete="email" :error-text="errors.email" @input="form.email = ($event.target as HTMLInputElement).value">
           <template #leading><Mail /></template>
         </Input>
         <BotCheck ref="botCheck" :site-key="settings.turnstileSiteKey" @token="token = $event" />
@@ -227,7 +227,7 @@ async function create() {
             Your account is <span class="font-bold text-ink">{{ form.email.trim() }}</span>.
           </p>
         </div>
-        <Input v-model="form.name" label="Your name" autocomplete="name" :error-text="errors.name">
+        <Input v-model="form.name" label="Your name" autocomplete="name" :error-text="errors.name" @input="form.name = ($event.target as HTMLInputElement).value">
           <template #leading><User /></template>
         </Input>
         <Input
@@ -241,6 +241,7 @@ async function create() {
           :status="handleCheck.status.value"
           :status-text="handleCheck.statusText.value"
           :error-text="errors.handle"
+          @input="form.handle = ($event.target as HTMLInputElement).value"
         >
           <template #leading><AtSign /></template>
         </Input>

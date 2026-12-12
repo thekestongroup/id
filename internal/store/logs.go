@@ -36,6 +36,8 @@ const (
 	ActionUserEnabled          = "user.enabled"
 	ActionUserMFADisabled      = "user.mfa_disabled"
 	ActionUserPasskeysRemoved  = "user.passkeys_removed"
+	ActionUserSignedOut        = "user.signed_out"
+	ActionSAMLCertRotated      = "saml_certificate.rotated"
 	ActionUserDeleted          = "user.deleted"
 	ActionUserRestored         = "user.restored"
 	ActionUserLicences         = "user.licences_changed"
@@ -56,6 +58,11 @@ const (
 	ActionGroupMemberRemoved   = "group.member_removed"
 	ActionGroupPermissions     = "group.permissions_changed"
 	ActionGroupLicences        = "group.licences_changed"
+	ActionGroupChildAdded      = "group.child_added"
+	ActionGroupChildRemoved    = "group.child_removed"
+	ActionGroupScopeChanged    = "group.scope_changed"
+	ActionConditionalAccess    = "conditional_access.changed"
+	ActionBrandingChanged      = "branding.changed"
 	ActionAppAccess            = "app.access_changed"
 	ActionAppSettings          = "app.settings_changed"
 	ActionAppRequested         = "app_request.created"
@@ -184,8 +191,9 @@ const (
 	ReasonMFAFailed      = "mfa_failed"
 	ReasonWrongPass      = "wrong_access_pass"
 	ReasonAppDisabled    = "app_disabled"
-	ReasonNoLicence      = "no_licence"
-	ReasonUnverifiedOrg  = "organisation_unverified"
+	ReasonNoLicence         = "no_licence"
+	ReasonUnverifiedOrg     = "organisation_unverified"
+	ReasonConditionalAccess = "conditional_access"
 )
 
 // SignIn is one sign-in attempt.

@@ -51,6 +51,70 @@ func PasswordChanged(to, issuer string) Message {
 	}, "", nil, issuer)
 }
 
+// SecurityAlert builds a security alert email using the same layout and
+// styling as Keston ID's verification code emails.
+func SecurityAlert(to, subject, heading string, lines []string, issuer string) Message {
+	body := make([]string, 0, len(lines)+2)
+	body = append(body, lines...)
+	body = append(body,
+		"If this was you, there's nothing else to do.",
+		"If it wasn't, sign in at "+issuer+" straight away, change your password and review your Security settings.",
+	)
+	return build(to, subject, heading, body, "", nil, issuer)
+}
+
+// MFAEnabledAlert notifies the user that an authenticator app was turned on.
+func MFAEnabledAlert(to, issuer string) Message {
+	return SecurityAlert(to, "Two-step verification was turned on", "Two-step verification was turned on", []string{
+		"An authenticator app was just added to your Keston account.",
+	}, issuer)
+}
+
+// MFADisabledAlert notifies the user that their authenticator app was turned off.
+func MFADisabledAlert(to, issuer string) Message {
+	return SecurityAlert(to, "Two-step verification was turned off", "Two-step verification was turned off", []string{
+		"Your authenticator app was just removed from your Keston account, and other devices were signed out.",
+	}, issuer)
+}
+
+// BackupCodesRegeneratedAlert notifies the user that new MFA backup codes were generated.
+func BackupCodesRegeneratedAlert(to, issuer string) Message {
+	return SecurityAlert(to, "New MFA backup codes were created", "New backup codes were created", []string{
+		"A new set of backup codes was just created for your Keston account. Any earlier unused codes no longer work.",
+	}, issuer)
+}
+
+// PasskeyAddedAlert notifies the user that a passkey or security key was added.
+func PasskeyAddedAlert(to, name, issuer string) Message {
+	detail := "A passkey was just added to your Keston account."
+	if name != "" {
+		detail = "The passkey “" + name + "” was just added to your Keston account."
+	}
+	return SecurityAlert(to, "A passkey was added to your account", "A passkey was added", []string{detail}, issuer)
+}
+
+// PasskeyRemovedAlert notifies the user that a passkey or security key was removed.
+func PasskeyRemovedAlert(to, name, issuer string) Message {
+	detail := "A passkey was just removed from your Keston account."
+	if name != "" {
+		detail = "The passkey “" + name + "” was just removed from your Keston account."
+	}
+	return SecurityAlert(to, "A passkey was removed from your account", "A passkey was removed", []string{detail}, issuer)
+}
+
+// NewDeviceSignInAlert notifies the user of a sign-in from an unfamiliar device or browser.
+func NewDeviceSignInAlert(to, device, ip, issuer string) Message {
+	where := "A new sign-in to your Keston account was just completed"
+	if device != "" {
+		where += " on " + device
+	}
+	if ip != "" {
+		where += " (IP: " + ip + ")"
+	}
+	where += "."
+	return SecurityAlert(to, "New sign-in to your Keston account", "New sign-in to your account", []string{where}, issuer)
+}
+
 func build(to, subject, heading string, before []string, code string, after []string, issuer string) Message {
 	var text strings.Builder
 	text.WriteString(heading + "\n\n")

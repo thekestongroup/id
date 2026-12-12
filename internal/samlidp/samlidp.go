@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +54,8 @@ type IdP struct {
 	cfg   *config.Config
 	// sessionID: the ID of the browser's active Keston ID session ("" if
 	// none), so only the browser that signed in gets the response.
-	sessionID func(r *http.Request) string
+	sessionID  func(r *http.Request) string
+	endSession func(w http.ResponseWriter, r *http.Request)
 
 	mu       sync.Mutex
 	cert     *x509.Certificate
@@ -65,6 +67,12 @@ func New(s *store.Store, cfg *config.Config, sessionID func(*http.Request) strin
 	return &IdP{store: s, cfg: cfg, sessionID: sessionID}
 }
 
+// SetEndSession sets the handler used to end the active browser session on
+// SAML Single Logout.
+func (p *IdP) SetEndSession(fn func(w http.ResponseWriter, r *http.Request)) {
+	p.endSession = fn
+}
+
 // Routes are mounted at /saml.
 func (p *IdP) Routes() http.Handler {
 	r := chi.NewRouter()
@@ -72,6 +80,8 @@ func (p *IdP) Routes() http.Handler {
 	r.Get("/{clientID}/metadata", p.metadata)
 	r.Get("/{clientID}/sso", p.sso)
 	r.Post("/{clientID}/sso", p.sso)
+	r.Get("/{clientID}/slo", p.slo)
+	r.Post("/{clientID}/slo", p.slo)
 	r.Get("/{clientID}/start", p.start)
 	return r
 }
@@ -80,12 +90,15 @@ func (p *IdP) Routes() http.Handler {
 
 // AppInfo: the IdP details an admin gives a SAML app.
 type AppInfo struct {
-	EntityID    string `json:"entityId"`
-	MetadataURL string `json:"metadataUrl"`
-	SSOURL      string `json:"ssoUrl"`
-	StartURL    string `json:"startUrl"`
-	Certificate string `json:"certificate"` // PEM
-	NameID      string `json:"nameIdFormat"`
+	EntityID      string    `json:"entityId"`
+	MetadataURL   string    `json:"metadataUrl"`
+	SSOURL        string    `json:"ssoUrl"`
+	SLOURL        string    `json:"sloUrl"`
+	StartURL      string    `json:"startUrl"`
+	Certificate   string    `json:"certificate"` // PEM
+	CertID        string    `json:"certId"`
+	CertExpiresAt time.Time `json:"certExpiresAt"`
+	NameID        string    `json:"nameIdFormat"`
 	// The attributes sent, by name.
 	Attributes []string `json:"attributes"`
 }
@@ -95,19 +108,26 @@ func (p *IdP) base(clientID string) string {
 }
 
 func (p *IdP) Info(ctx context.Context, clientID string) (AppInfo, error) {
+	row, err := p.store.SAMLCertificate(ctx)
+	if err != nil {
+		return AppInfo{}, err
+	}
 	cert, _, err := p.keys(ctx)
 	if err != nil {
 		return AppInfo{}, err
 	}
 	base := p.base(clientID)
 	return AppInfo{
-		EntityID:    base + "/metadata",
-		MetadataURL: base + "/metadata",
-		SSOURL:      base + "/sso",
-		StartURL:    base + "/start",
-		Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})),
-		NameID:      string(saml.EmailAddressNameIDFormat),
-		Attributes:  []string{attrEmail, attrName, attrGivenName, attrFamilyName, attrGroups},
+		EntityID:      base + "/metadata",
+		MetadataURL:   base + "/metadata",
+		SSOURL:        base + "/sso",
+		SLOURL:        base + "/slo",
+		StartURL:      base + "/start",
+		Certificate:   string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})),
+		CertID:        row.ID,
+		CertExpiresAt: cert.NotAfter,
+		NameID:        string(saml.EmailAddressNameIDFormat),
+		Attributes:    []string{attrEmail, attrName, attrGivenName, attrFamilyName, attrGroups},
 	}, nil
 }
 
@@ -121,12 +141,15 @@ func (p *IdP) provider(ctx context.Context, client *store.Client) (*saml.Identit
 	base := p.base(client.ID)
 	metadataURL, _ := url.Parse(base + "/metadata")
 	ssoURL, _ := url.Parse(base + "/sso")
+	sloURL, _ := url.Parse(base + "/slo")
 	return &saml.IdentityProvider{
 		Key:                     key,
 		Certificate:             cert,
 		Logger:                  slogLogger{},
 		MetadataURL:             *metadataURL,
 		SSOURL:                  *ssoURL,
+		LogoutURL:               *sloURL,
+		LogoutBindings:          []string{saml.HTTPRedirectBinding, saml.HTTPPostBinding},
 		NameIDFormats:           []saml.NameIDFormat{saml.EmailAddressNameIDFormat},
 		ServiceProviderProvider: serviceProviders{p.store, client.ID},
 		SessionProvider:         waitForSignIn{p, client},
@@ -159,7 +182,12 @@ func (p *IdP) metadata(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	idp.ServeMetadata(w, r)
+	certs, err := p.store.SAMLCertificates(r.Context(), 30*24*time.Hour)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	p.writeMetadata(w, r, idp, certs)
 }
 
 // sso: an app's sign-in request. Checked here (signature, destination, ACS
@@ -271,10 +299,32 @@ func (p *IdP) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	// Turned off for them by their organisation (Keston Admin → Apps: the
 	// app's default or its access rules, which can depend on where they are).
-	if eff, err := p.store.EffectiveAppsFrom(ctx, user, clientip.From(r)); err == nil && eff[c.ID] == store.AppDisabled {
+	eff, err := p.store.EffectiveAppsFrom(ctx, user, clientip.From(r))
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if eff[c.ID] == store.AppDisabled {
 		fail(w, http.StatusForbidden, user.Organisation+" has turned off "+c.Name+" for your account. "+
 			"Ask one of its admins if you need it.")
 		return
+	}
+	ca, err := p.store.EvaluateConditionalAccessForUser(ctx, user, store.SignInContext{IP: clientip.From(r), ClientID: c.ID})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if ca != nil {
+		if ca.Action == store.CABlock {
+			fail(w, http.StatusForbidden, user.Organisation+"'s conditional access policy ("+ca.Name+") blocked this sign-in.")
+			return
+		}
+		if ca.Action == store.CARequirePasskey {
+			if sess, err := p.store.SessionByID(ctx, *ar.SessionID); err == nil && !slices.Contains(sess.AMR, "hwk") {
+				fail(w, http.StatusForbidden, user.Organisation+" requires signing in with a passkey ("+ca.Name+").")
+				return
+			}
+		}
 	}
 	idp, err := p.provider(ctx, c)
 	if err != nil {
@@ -446,13 +496,38 @@ func (p *IdP) EnsureCertificate(ctx context.Context) error {
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	cert, err := p.generateCertificate()
 	if err != nil {
 		return err
 	}
+	return p.store.AddSAMLCertificate(ctx, cert)
+}
+
+// RotateCertificate creates a fresh signing certificate, retires active ones,
+// and clears the in-memory cache on this replica. Retired certificates stay
+// in metadata for 30 days so connected SAML apps can roll over smoothly.
+func (p *IdP) RotateCertificate(ctx context.Context) (*store.SAMLCertificate, error) {
+	cert, err := p.generateCertificate()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.store.RotateSAMLCertificate(ctx, cert); err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	p.cert, p.key, p.loadedAt = nil, nil, time.Time{}
+	p.mu.Unlock()
+	return cert, nil
+}
+
+func (p *IdP) generateCertificate() (*store.SAMLCertificate, error) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return nil, err
+	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	host := p.cfg.Issuer
 	if u, err := url.Parse(p.cfg.Issuer); err == nil && u.Host != "" {
@@ -468,17 +543,17 @@ func (p *IdP) EnsureCertificate(ctx context.Context) error {
 	}
 	certDER, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return p.store.AddSAMLCertificate(ctx, &store.SAMLCertificate{
+	return &store.SAMLCertificate{
 		ID:          now.UTC().Format("2006-01-02") + "-" + secret.Token()[:8],
 		Certificate: certDER,
 		PrivateKey:  p.store.Box.Seal(keyDER),
-	})
+	}, nil
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────

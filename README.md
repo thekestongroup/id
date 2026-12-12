@@ -322,11 +322,35 @@ consent prompt, and their tokens never carry Keston's own claims (`org`,
 `perms`) or audiences.
 
 SAML apps each get their own IdP endpoints (`internal/samlidp`):
-`/saml/{app}/metadata` (also the IdP entity ID), `/saml/{app}/sso` and
+`/saml/{app}/metadata` (also the IdP entity ID), `/saml/{app}/sso`,
+`/saml/{app}/slo` (Single Logout over HTTP-Redirect and HTTP-POST), and
 `/saml/{app}/start` (IdP-initiated). NameID is the email address; the
 attributes are `email`, `name`, `given_name`, `family_name` and `groups`.
-Assertions are signed with one SAML certificate, made at start and kept
-encrypted like the OIDC keys.
+Assertions are signed with one active SAML certificate kept encrypted like
+the OIDC keys; TKG Admins can rotate it via `POST /v1/saml/rotate-certificate`
+with retired certificates kept in metadata during rollover.
+
+### Account security & admin controls
+
+- **Security alerts & step-up auth**: Emails matching the MFA code template are
+  sent on password changes, MFA enable/disable, backup code regeneration,
+  passkey changes, and sign-ins from unseen devices. Adding or removing a
+  passkey requires a 10-minute recent sign-in or password re-authentication, and
+  users can regenerate MFA backup codes from Security settings.
+- **Self-service data download**: Signed-in users can download their account
+  JSON export (`POST /v1/me/export`, cooldown status on `GET /v1/me/export/status`)
+  subject to a 24-hour cooldown.
+- **Token & session security**: Refresh token rotation tracks token families
+  and detects reuse, revoking the family and ending the browser session. Admins
+  can force-sign a user out everywhere (`POST /v1/organisations/{orgID}/users/{userID}/sign-out`),
+  export filtered audit and sign-in logs as CSV or JSON, and guest admins with
+  permissions in an organisation can view Service Health and its Message Centre.
+- **Conditional Access, Nested Groups & Branding**: Ordered Conditional Access
+  policies (`allow`, `require_mfa`, `require_passkey`, `block`, IP exclusions,
+  max session age) enforce rules across OIDC, Account, and SAML sign-ins; groups
+  support nesting (with transitive permissions, licences, rules, and group-scoped
+  admin access); and Branding Profiles customise sign-in appearance by verified
+  domain, app, or organisation default (resolved publicly on `GET /v1/public/branding`).
 
 End-to-end tests (`go test -tags e2e ./internal/server/`) need a throwaway
 Postgres; see the top of `internal/server/sso_apps_e2e_test.go`.

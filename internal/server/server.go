@@ -60,20 +60,23 @@ func New(cfg *config.Config, st *store.Store, storage *oidcstore.Storage, webFS 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Recoverer, requestLog, securityHeaders)
 
-	// Liveness and readiness for docker / the load balancer / Kubernetes.
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
-	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+	// Liveness and readiness for docker / the load balancer / Kubernetes / Keston status.
+	r.With(statusCORS).Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
+	r.With(statusCORS).Options("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	r.With(statusCORS).Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if err := storage.Health(r.Context()); err != nil {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		w.Write([]byte("ok"))
 	})
+	r.With(statusCORS).Options("/readyz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
 	r.Mount("/api", a.Routes())
 
 	// SAML 2.0 sign-in for organisations' SAML apps (internal/samlidp).
 	saml := samlidp.New(st, cfg, a.ActiveSessionID)
+	saml.SetEndSession(a.EndBrowserSession)
 	if err := db.WithLock(context.Background(), st.DB, 4_441_950, func() error {
 		return saml.EnsureCertificate(context.Background())
 	}); err != nil {
@@ -120,6 +123,7 @@ func New(cfg *config.Config, st *store.Store, storage *oidcstore.Storage, webFS 
 	verifier := auth.NewVerifier(cfg.Issuer, auth.AudienceKestonID, ownKeys)
 	admin := adminapi.New(st, cfg.Issuer)
 	admin.SetSAML(saml)
+	admin.SetEndSession(storage.EndSession)
 	r.Route("/v1", func(r chi.Router) {
 		// Other sites (Keston Admin) calling directly, with a token: see cors.go.
 		r.Use(apiCORS(cfg.APIOrigins))
@@ -210,6 +214,33 @@ func spa(files fs.FS) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(index)
+	})
+}
+
+func isStatusOrigin(origin string) bool {
+	if origin == "https://status.keston.co" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "http" || u.Path != "" {
+		return false
+	}
+	h := u.Hostname()
+	return h == "localhost" || h == "127.0.0.1"
+}
+
+// statusCORS allows Keston Status (status.keston.co) to read /healthz and
+// /readyz status codes without cookies or credentials.
+func statusCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if isStatusOrigin(origin) {
+			h := w.Header()
+			h.Add("Vary", "Origin")
+			h.Set("Access-Control-Allow-Origin", origin)
+			h.Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
