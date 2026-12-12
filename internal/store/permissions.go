@@ -195,20 +195,19 @@ func (s *Store) AdminScopeGroups(ctx context.Context, u *User, orgID string) (un
 	if u.PlatformAdmin || (u.Role == "global_admin" && u.OrganisationID == orgID) {
 		return true, nil, nil
 	}
-	if u.OrganisationID == orgID {
+	g, err := s.GuestIn(ctx, u.ID, orgID)
+	if err == nil {
+		if len(g.AdminRoles) > 0 {
+			return true, nil, nil
+		}
+	} else if !errors.Is(err, ErrNotFound) {
+		return false, nil, err
+	} else if u.OrganisationID == orgID {
 		roles, err := s.RolesOf(ctx, u.ID)
 		if err != nil {
 			return false, nil, err
 		}
 		if len(roles) > 0 {
-			return true, nil, nil
-		}
-	} else {
-		g, err := s.GuestIn(ctx, u.ID, orgID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return false, nil, err
-		}
-		if err == nil && len(g.AdminRoles) > 0 {
 			return true, nil, nil
 		}
 	}
@@ -224,17 +223,13 @@ func (s *Store) AdminScopeGroups(ctx context.Context, u *User, orgID string) (un
 		SELECT mg.group_id FROM mg
 		WHERE EXISTS (SELECT 1 FROM group_permissions p WHERE p.group_id = mg.group_id)
 	)
-	SELECT pg.group_id::text, COALESCE(array_agg(s.target_group_id::text) FILTER (WHERE s.target_group_id IS NOT NULL), '{}')
+	SELECT COALESCE(array_agg(s.target_group_id::text) FILTER (WHERE s.target_group_id IS NOT NULL), '{}')
 	FROM perm_groups pg LEFT JOIN group_admin_scopes s ON s.group_id = pg.group_id
 	GROUP BY pg.group_id`, u.ID, orgID)
 	if err != nil {
 		return false, nil, err
 	}
-	type row struct {
-		groupID string
-		targets []string
-	}
-	permGroups, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	permGroups, err := pgx.CollectRows(rows, pgx.RowTo[[]string])
 	if err != nil {
 		return false, nil, err
 	}
@@ -242,11 +237,11 @@ func (s *Store) AdminScopeGroups(ctx context.Context, u *User, orgID string) (un
 		return false, nil, nil
 	}
 	var roots []string
-	for _, pg := range permGroups {
-		if len(pg.targets) == 0 {
+	for _, targets := range permGroups {
+		if len(targets) == 0 {
 			return true, nil, nil
 		}
-		roots = append(roots, pg.targets...)
+		roots = append(roots, targets...)
 	}
 	expRows, err := s.DB.Query(ctx, `WITH RECURSIVE sub AS (
 		SELECT unnest($1::uuid[]) AS id

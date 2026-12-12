@@ -369,12 +369,14 @@ func (a *API) canChange(r *http.Request, u *store.User) (bool, error) {
 	if !callerPerms(r).Covers(theirs.List()) {
 		return false, nil
 	}
-	unscoped, scopeIDs, err := a.store.AdminScopeGroups(r.Context(), caller(r), organisation(r).ID)
-	if err != nil {
-		return false, err
-	}
-	if !unscoped {
-		return a.store.UserInAnyGroup(r.Context(), u.ID, scopeIDs)
+	if !organisation(r).IsPersonal {
+		unscoped, scopeIDs, err := a.store.AdminScopeGroups(r.Context(), caller(r), organisation(r).ID)
+		if err != nil {
+			return false, err
+		}
+		if !unscoped {
+			return a.store.UserInAnyGroup(r.Context(), u.ID, scopeIDs)
+		}
 	}
 	return true, nil
 }
@@ -687,10 +689,15 @@ func (a *API) listUsers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	unscoped, scopeIDs, err := a.store.AdminScopeGroups(r.Context(), caller(r), organisation(r).ID)
-	if err != nil {
-		serverError(w, r, err)
-		return
+	unscoped := true
+	var scopeIDs []string
+	if !organisation(r).IsPersonal {
+		var err error
+		unscoped, scopeIDs, err = a.store.AdminScopeGroups(r.Context(), caller(r), organisation(r).ID)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
 	var groups map[string][]string
 	if len(f.groups) > 0 || !unscoped {
