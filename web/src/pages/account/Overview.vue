@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Avatar, Badge, Button, Card, PageHeader, Spinner, SummaryList, formatDateTime, useNotifications, PageSection } from '@thekestongroup/ui'
+import { Avatar, Badge, Button, Card, PageHeader, Spinner, SummaryList, ThemeSwitcher, formatDateTime, useNotifications, PageSection } from '@thekestongroup/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -134,6 +134,12 @@ async function end(s: SessionInfo) {
     </PageSection>
 
     <EditProfileSlideover v-model:open="editing" />
+
+    <PageSection padding="sm" width="narrow" as="div">
+      <Card title="Appearance" description="Choose light or dark mode and a colour theme. Shared across every Keston app.">
+        <ThemeSwitcher appearance="segmented" show-palettes hide-label />
+      </Card>
+    </PageSection>
 
     <PageSection padding="sm" width="narrow" as="div">
       <GuestOrganisationsCard />
