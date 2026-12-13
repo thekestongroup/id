@@ -29,7 +29,10 @@ const props = defineProps<{
 const themeStyle = computed(() => {
   const s: Record<string, string> = {}
   const primary = props.branding?.accentColor || props.app?.accentColor
-  if (primary) s['--color-primary'] = primary
+  if (primary) {
+    s['--color-primary'] = primary
+    s['--color-accent'] = primary
+  }
   if (props.branding?.backgroundColor) s.backgroundColor = props.branding.backgroundColor
   return Object.keys(s).length ? s : undefined
 })
