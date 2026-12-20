@@ -127,6 +127,9 @@ func TestSecurityAlertEmails(t *testing.T) {
 		if !strings.Contains(m.HTML, "font-family:Lato") || !strings.Contains(m.HTML, "Keston ID · "+issuer) {
 			t.Errorf("alert %q does not use shared MFA/code template styling", m.Subject)
 		}
+		if !strings.Contains(m.HTML, "url("+FontsURL+"/lato-400.woff2)") || !strings.Contains(m.HTML, "@media screen{") || !strings.Contains(m.HTML, "<!--[if mso]>") {
+			t.Errorf("alert %q does not load the brand font", m.Subject)
+		}
 		if strings.Contains(m.HTML, "<Pro>") {
 			t.Errorf("alert %q did not escape HTML in passkey name", m.Subject)
 		}
