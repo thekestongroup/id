@@ -69,6 +69,7 @@ func (a *API) Routes() http.Handler {
 	r.Post("/password-check", a.passwordCheck)
 	r.Get("/domains/{domain}", a.domainAvailable)
 	r.Get("/permissions", a.listPermissions)
+	a.planRoutes(r)
 
 	r.Get("/organisations", a.listOrganisations)
 	r.Get("/personal-organisation", a.personalOrganisation)
@@ -232,6 +233,8 @@ func (a *API) Routes() http.Handler {
 		r.With(a.need(store.PermResetPassword)).Post("/users/{userID}/require-password-change", a.requirePasswordChange)
 		r.With(a.need(store.PermAccessPass)).Post("/users/{userID}/access-passes", a.createAccessPass)
 		r.With(a.need(store.PermAccessPass)).Delete("/users/{userID}/access-passes/{passID}", a.revokeAccessPass)
+		// Plans and app licences (plans.go).
+		a.organisationPlanRoutes(r)
 	})
 
 	return r

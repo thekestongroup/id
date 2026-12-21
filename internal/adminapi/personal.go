@@ -13,8 +13,8 @@ import (
 // no admins of its own. Keston staff (TKG Admins, not support accounts)
 // look after them, with less than an organisation's admins get: find an
 // account, and get someone back in (reset their password, turn off their
-// MFA) or disable and enable it. Nothing else: no settings, policies,
-// groups, apps, licences or deletion. Every change is audited, like any
+// MFA) or disable and enable it, and their plans. Nothing else: no settings,
+// policies, groups, apps, licences or deletion. Every change is audited, like any
 // other.
 
 // personalSupportPerms: what Keston staff can do with personal accounts.
@@ -40,6 +40,13 @@ var personalRoutes = []struct {
 	{http.MethodPost, regexp.MustCompile(`^/users/` + accountIDPattern + `/(reset-password|require-password-change|status|mfa/disable)$`)},
 	{http.MethodDelete, regexp.MustCompile(`^/users/` + accountIDPattern + `/passkeys$`)},
 	{http.MethodPost, regexp.MustCompile(`^/users/bulk/(disable|enable)$`)},
+	// Plans (plans.go): see them, give, change and end them, and when people
+	// last signed in.
+	{http.MethodGet, regexp.MustCompile(`^/users/` + accountIDPattern + `/plan$`)},
+	{http.MethodPost, regexp.MustCompile(`^/plan-grants$`)},
+	{http.MethodPatch, regexp.MustCompile(`^/plan-grants/` + accountIDPattern + `$`)},
+	{http.MethodPost, regexp.MustCompile(`^/plan-grants/` + accountIDPattern + `/end$`)},
+	{http.MethodGet, regexp.MustCompile(`^/user-activity$`)},
 }
 
 func personalRouteAllowed(method, path string) bool {

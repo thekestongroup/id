@@ -463,11 +463,24 @@ func (s *Storage) GetPrivateClaimsFromScopes(ctx context.Context, userID, client
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{
+	claims := map[string]any{
 		"org":            u.OrganisationID,
 		"perms":          perms.List(),
 		"platform_admin": u.PlatformAdmin,
-	}, nil
+	}
+	// Their plan (store/plans.go): what apps apply. Recorded only for now.
+	plan, err := s.store.PlanOf(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	claims["personal"] = plan.Personal
+	claims["plan"] = ""
+	if plan.Plan != nil {
+		claims["plan"] = plan.Plan.ID
+	}
+	claims["limits"] = plan.Limits
+	claims["features"] = plan.Features()
+	return claims, nil
 }
 
 // JWT profile grants (service accounts) aren't supported yet.
