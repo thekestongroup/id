@@ -132,15 +132,38 @@ func build(to, subject, heading string, before []string, code string, after []st
 	var html bytes.Buffer
 	_ = page.Execute(&html, map[string]any{
 		"Subject": subject, "Heading": heading, "Before": before, "Code": code, "After": after, "Issuer": issuer,
+		"MSO": outlookFont,
 	})
 	return Message{To: to, Subject: subject, Text: text.String(), HTML: html.String()}
 }
 
-// One layout for every email. Inline styles only (email apps ignore
+// outlookFont: Outlook on Windows only (it reads this comment), the system
+// font rather than Times New Roman. Passed in, as the template drops
+// comments written in it.
+const outlookFont = template.HTML(`<!--[if mso]><style>body,p,h1{font-family:'Segoe UI',Arial,sans-serif !important}</style><![endif]-->`)
+
+// FontsURL: where the brand font (Lato) is, at addresses that never change
+// (the website's /fonts/). Emails stay in inboxes for years.
+const FontsURL = "https://thekestongroup.com/fonts"
+
+// One layout for every email. Inline styles (most email apps ignore
 // stylesheets); it reads fine with images and styles turned off.
+//
+// The one stylesheet loads Lato for the apps that can (Apple Mail, Outlook
+// on Mac and iOS, Samsung Mail, Thunderbird); the rest (Gmail, Outlook on
+// Windows) use the system font. It's inside @media screen because Outlook
+// on Windows would otherwise show Times New Roman instead of the fallback.
 var page = template.Must(template.New("email").Parse(`<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<meta name="color-scheme" content="light dark"><title>{{.Subject}}</title></head>
+<meta name="color-scheme" content="light dark"><title>{{.Subject}}</title>
+<style>@media screen{
+@font-face{font-family:Lato;font-style:normal;font-weight:400;font-display:swap;src:local('Lato Regular'),local('Lato-Regular'),url(` + FontsURL + `/lato-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Lato;font-style:normal;font-weight:700;font-display:swap;src:local('Lato Bold'),local('Lato-Bold'),url(` + FontsURL + `/lato-700.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Lato;font-style:normal;font-weight:400;font-display:swap;src:local('Lato Regular'),local('Lato-Regular'),url(` + FontsURL + `/lato-ext-400.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:Lato;font-style:normal;font-weight:700;font-display:swap;src:local('Lato Bold'),local('Lato-Bold'),url(` + FontsURL + `/lato-ext-700.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+}</style>
+{{.MSO}}
+</head>
 <body style="margin:0;padding:24px;font-family:Lato,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
 <div style="max-width:480px;margin:0 auto">
 <p style="margin:0 0 24px;font-weight:700">Keston ID</p>
