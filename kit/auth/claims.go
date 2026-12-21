@@ -29,7 +29,28 @@ type Claims struct {
 	Permissions []string `json:"perms"`
 	// Keston staff (The Keston Group's admins).
 	PlatformAdmin bool `json:"platform_admin"`
+	// Plan: a personal account's plan ("personal_free", "personal_premium"),
+	// or someone's app licence in an organisation ("apps", "apps_premium",
+	// "" for none). Personal: a personal account. Never show plan names to
+	// people in an organisation.
+	Plan     string `json:"plan"`
+	Personal bool   `json:"personal"`
+	// Limits: the numbers to apply (videoMinutes, videoBytes, videoHeight,
+	// attachmentBytes, storageBytes); a missing key is no limit.
+	Limits map[string]int64 `json:"limits"`
+	// Features: what their organisation's plan switches on (e.g.
+	// "conditional_access").
+	Features []string `json:"features"`
 }
+
+// Limit: a limit, and whether there is one.
+func (c *Claims) Limit(key string) (int64, bool) {
+	v, ok := c.Limits[key]
+	return v, ok
+}
+
+// Has: their organisation's plan has this feature.
+func (c *Claims) Has(feature string) bool { return slices.Contains(c.Features, feature) }
 
 // Can: they have this permission in their own organisation.
 func (c *Claims) Can(permission string) bool { return slices.Contains(c.Permissions, permission) }
