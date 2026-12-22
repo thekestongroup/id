@@ -8,8 +8,8 @@ package legal
 // everyone is asked to agree to it again the next time they sign in or use
 // Keston ID.
 const (
-	TermsUpdated   = "2026-11-24"
-	PrivacyUpdated = "2026-11-24"
+	TermsUpdated   = "2026-12-22"
+	PrivacyUpdated = "2026-12-22"
 
 	TermsURL   = "https://thekestongroup.com/terms"
 	PrivacyURL = "https://thekestongroup.com/privacy"
