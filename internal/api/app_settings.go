@@ -25,6 +25,8 @@ func (a *API) AppRoutes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(noStore)
 	r.Put("/settings", a.declareAppSettings)
+	r.Put("/launcher/{entry}", a.putLauncherEntry)
+	r.Delete("/launcher/{entry}", a.deleteLauncherEntry)
 	return r
 }
 

@@ -81,7 +81,8 @@ var builtInLauncherIcons = map[string]bool{"id": true, "admin": true, "work": tr
 // themselves (signed in to, as on Connected apps), unless they've removed
 // them: the ones they can sign in to (licensed, not turned off for them). Keston Admin for
 // people with something to manage there (unless turned off for them). Keston staff also get the
-// sites that don't sign in (Utilities, Keston UI).
+// sites that don't sign in (Utilities, Keston UI). Last, what they have inside
+// Keston's own apps (launcher_entries.go), even if they've removed the app itself.
 func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 	cur := from(r)
 	ctx := r.Context()
@@ -112,6 +113,7 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 	for _, g := range grants {
 		used[g.ClientID] = true
 	}
+	var usable []string // Apps they can use, listed or not.
 	for i := range all {
 		c := &all[i]
 		mode := eff[c.ID]
@@ -124,7 +126,10 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 			if !a.managesSomething(r, u) {
 				continue
 			}
-		} else if !(mode == store.AppForced || ((mode == store.AppEnabled || used[c.ID]) && !removed[c.ID])) {
+		}
+		listed := c.ID == "admin" || mode == store.AppForced || ((mode == store.AppEnabled || used[c.ID]) && !removed[c.ID])
+		// Only Keston's own apps have entries.
+		if !listed && c.Verification != "owned" {
 			continue
 		}
 		if ok, err := a.store.Licensed(ctx, u, c.ID); err != nil {
@@ -133,8 +138,9 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 		} else if !ok {
 			continue
 		}
+		usable = append(usable, c.ID)
 		home := appHome(c)
-		if home == "" {
+		if home == "" || !listed {
 			continue
 		}
 		app := launcherApp{ID: c.ID, Label: c.Name, Href: home, SignsIn: true}
@@ -149,6 +155,14 @@ func (a *API) launcher(w http.ResponseWriter, r *http.Request) {
 		out = append(out,
 			launcherApp{ID: "utilities", Label: "Utilities", Href: "https://utilities.keston.co", Icon: "utilities"},
 			launcherApp{ID: "design", Label: "Keston UI", Href: "https://ui.keston.co", Icon: "design"})
+	}
+	entries, err := a.store.LauncherEntries(ctx, u.ID, usable)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	for _, e := range entries {
+		out = append(out, launcherApp{ID: e.ClientID + ":" + e.ID, Label: e.Label, Href: e.Href, LogoURL: e.LogoURL, SignsIn: true})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
