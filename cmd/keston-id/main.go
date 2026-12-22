@@ -66,7 +66,7 @@ func run(args []string) error {
 		return err
 	}
 	clientip.Configure(cfg.TrustedProxy)
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.OpenMax(ctx, cfg.DatabaseURL, cfg.DatabaseMaxConns)
 	if err != nil {
 		return err
 	}
