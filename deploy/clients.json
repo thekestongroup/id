@@ -123,5 +123,31 @@
     "logoUrl": "https://social.keston.co/brand/social-app-icon.svg",
     "accentColor": "#C2410C",
     "accounts": "any"
+  },
+  {
+    "id": "builder",
+    "name": "Keston Builder",
+    "publisher": "The Keston Group",
+    "verification": "owned",
+    "native": true,
+    "secretEnv": "KESTON_BUILDER_CLIENT_SECRET",
+    "redirectUris": [
+      "https://builder.keston.co/callback"
+    ],
+    "postLogoutRedirectUris": [
+      "https://builder.keston.co/"
+    ],
+    "requiredScopes": [
+      "openid",
+      "profile",
+      "email"
+    ],
+    "optionalScopes": ["offline_access"],
+    "skipConsent": true,
+    "privacyUrl": "",
+    "termsUrl": "",
+    "logoUrl": "https://builder.keston.co/brand/builder-app-icon.svg",
+    "accentColor": "#C81E78",
+    "accounts": "any"
   }
 ]
