@@ -11,6 +11,7 @@ import (
 	"github.com/thekestongroup/id/internal/mail"
 	"github.com/thekestongroup/id/internal/turnstile"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +24,8 @@ type Config struct {
 	Addr string
 	// Postgres connection string.
 	DatabaseURL string
+	// How many database connections one copy may open.
+	DatabaseMaxConns int
 	// 32 bytes, base64. Encrypts signing keys and MFA secrets in the
 	// database, and opaque tokens. Same on every replica; keep it secret.
 	SecretKey [32]byte
@@ -85,6 +88,10 @@ func Load() (*Config, error) {
 		return nil, errors.New(`KESTON_ID_TRUSTED_PROXY must be "none" or "cloudflare"`)
 	}
 	c.TrustedProxy = tp
+	var err error
+	if c.DatabaseMaxConns, err = maxConns("KESTON_ID_DATABASE_MAX_CONNS", 2); err != nil {
+		return nil, err
+	}
 	c.Insecure = strings.HasPrefix(c.Issuer, "http://")
 	for _, o := range strings.Split(os.Getenv("KESTON_ID_API_ORIGINS"), ",") {
 		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
@@ -142,4 +149,17 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// maxConns reads how many database connections one copy may open. Blank: 10.
+func maxConns(name string, least int) (int, error) {
+	v := os.Getenv(name)
+	if v == "" {
+		return 10, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < least || n > 100 {
+		return 0, fmt.Errorf("%s must be a whole number from %d to 100", name, least)
+	}
+	return n, nil
 }

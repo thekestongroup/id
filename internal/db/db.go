@@ -18,14 +18,23 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// DefaultMaxConns: how many connections a pool may open, unless set.
+const DefaultMaxConns = 10
+
+// Open opens a pool of up to DefaultMaxConns connections.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	return OpenMax(ctx, url, DefaultMaxConns)
+}
+
+// OpenMax opens a pool of up to maxConns connections. Every Keston app shares
+// one small Postgres server, so each copy of an app keeps to its share.
+func OpenMax(ctx context.Context, url string, maxConns int) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
 	}
-	if cfg.MaxConns < 10 {
-		cfg.MaxConns = 10
-	}
+	cfg.MaxConns = int32(maxConns)
+	cfg.MinConns = 0
 	cfg.MaxConnIdleTime = 5 * time.Minute
 
 	// Postgres may still be starting when the container comes up.

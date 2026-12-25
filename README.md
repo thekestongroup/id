@@ -143,6 +143,9 @@ pnpm -C web install && pnpm -C web build
 export KESTON_ID_DATABASE_URL="postgres://localhost:5432/keston_id?sslmode=disable"
 ```
 
+`KESTON_ID_DATABASE_MAX_CONNS` is how many database connections each copy may
+open (default 10, at least 2).
+
 ```bash
 go run ./cmd/keston-id clients sync deploy/clients.local.json
 ```
